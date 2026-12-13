@@ -3,11 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f7f4">
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0d100e">
-  <meta name="description" content="SageAI — Your private, browser-powered AI workspace.">
+  <meta name="description" content="SageAI — Browser-local AI workspace powered by WebLLM and WebGPU. Unlimited chat & code, seeded studio art, and zero cloud tracking.">
 
-  <title>SageAI — Your AI Workspace</title>
+  <title>SageAI — All you need is a what if.</title>
 
   <link rel="icon" href="assets/img/logo-mark.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
@@ -15,6 +16,18 @@
   <!-- Application styles -->
   <link rel="stylesheet" href="assets/css/base.css">
   <link rel="stylesheet" href="assets/css/app.css">
+
+  <script>
+    (function () {
+      try {
+        var pref = localStorage.getItem('sage.theme') || 'system';
+        var dark = pref === 'dark' || (pref === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        var accent = localStorage.getItem('sage.accent');
+        if (accent) document.documentElement.dataset.accent = accent;
+      } catch (e) {}
+    })();
+  </script>
 </head>
 
 <body class="app-body">
@@ -51,7 +64,7 @@
         type="button"
         data-new-chat
       >
-        <span>New conversation</span>
+        <span>New what-if</span>
         <span class="new-chat__key">⌘⇧O</span>
       </button>
 
@@ -60,7 +73,7 @@
         type="button"
         data-search
       >
-        <span>Search &amp; commands</span>
+        <span>Search & commands</span>
         <span class="search-btn__key">⌘K</span>
       </button>
 
@@ -106,7 +119,15 @@
         <div
           data-account
           class="account-slot"
-        ></div>
+        >
+          <a
+            href="https://sage-ai.surge.sh/auth.html"
+            data-auth-link="signin"
+            class="account-slot__auth"
+          >
+            Sign in · Create account
+          </a>
+        </div>
       </div>
 
     </aside>
@@ -132,17 +153,35 @@
         <div class="topbar__title">
           <span class="topbar__view" data-crumb-view>Chat</span>
           <span class="topbar__sep">/</span>
-          <span class="topbar__chat" data-crumb-chat>New conversation</span>
+          <span class="topbar__chat" data-crumb-chat>Fresh what-if</span>
         </div>
 
         <div class="topbar__right">
+
+          <a
+            class="btn btn--quiet btn--sm"
+            href="https://sage-ai.surge.sh/auth.html"
+            data-signin
+            data-auth-link="signin"
+          >
+            Sign in
+          </a>
+
+          <a
+            class="btn btn--primary btn--sm"
+            href="https://sage-ai.surge.sh/auth.html?mode=signup"
+            data-signup
+            data-auth-link="signup"
+          >
+            Create account
+          </a>
 
           <button
             class="icon-btn"
             type="button"
             data-persona
             aria-label="Conversation persona"
-            title="Persona"
+            title="Persona & system prompt"
           >
             <span class="persona-flag" data-persona-note></span>
           </button>
@@ -162,9 +201,10 @@
             class="status-pill"
             type="button"
             data-connection
+            title="Check WebGPU & WebLLM status"
           >
             <span data-connection-dot class="dot dot--pulse"></span>
-            <span data-connection-label>Checking…</span>
+            <span data-connection-label>Checking WebGPU…</span>
           </button>
 
         </div>
@@ -178,7 +218,13 @@
           <div class="chat">
 
             <div class="chat__scroll" data-chat-scroll>
-              <div class="chat__empty" data-chat-empty></div>
+              <div class="chat__empty" data-chat-empty>
+                <div class="welcome">
+                  <img class="welcome__mark" src="assets/img/logo-mark.svg" alt="" width="46" height="46">
+                  <h1>All you need is a <em>what if.</em></h1>
+                  <p>Browser-local AI with WebLLM and WebGPU. Unlimited conversation and code, seeded visual art, and zero cloud round-trips.</p>
+                </div>
+              </div>
               <div class="messages" data-messages></div>
               <div class="chat__anchor" data-chat-anchor></div>
             </div>
@@ -200,7 +246,7 @@
                 <textarea
                   class="composer__input"
                   data-composer-input
-                  placeholder="Ask SageAI anything…"
+                  placeholder="Pitch a wild what-if, paste code to untangle, or ask for a plan…"
                   rows="1"
                 ></textarea>
 
@@ -222,6 +268,7 @@
                       type="button"
                       data-model-picker
                       aria-label="Select model"
+                      title="Choose which Sage mind answers"
                     >
                       <img src="assets/img/logo-mark.svg" alt="" width="13" height="13">
                       <span data-model-name>Oak 1</span>
@@ -246,8 +293,8 @@
               </div>
 
               <div class="composer-foot">
-                <span class="composer-foot__mode" data-mode-hint>Checking WebGPU…</span>
-                <span class="composer-foot__right" data-quota-hint></span>
+                <span class="composer-foot__mode" data-mode-hint>Local-first · WebGPU / WebLLM</span>
+                <span class="composer-foot__right" data-quota-hint>Unlimited chat & code</span>
               </div>
             </div>
 
@@ -274,6 +321,95 @@
     </div>
 
   </div>
+
+  <!-- Forward sign-in / create-account triggers to sage-ai.surge.sh/auth.html and provide safe fallback wiring -->
+  <script>
+    (function () {
+      const AUTH_BASE = "https://sage-ai.surge.sh/auth.html";
+
+      function authUrl(mode) {
+        return mode === "signup" ? `${AUTH_BASE}?mode=signup` : AUTH_BASE;
+      }
+
+      document.addEventListener("click", (event) => {
+        const authEl = event.target.closest("[data-auth-link], [data-signin], [data-signup]");
+        if (authEl) {
+          event.preventDefault();
+          event.stopPropagation();
+          const mode = authEl.dataset.authLink === "signup" || authEl.hasAttribute("data-signup") ? "signup" : "signin";
+          window.location.assign(authUrl(mode));
+          return;
+        }
+
+        if (window.__sageAppHandled) return;
+
+        const html = document.documentElement;
+        const sidebar = document.querySelector("[data-sidebar]");
+        const scrim = document.querySelector("[data-scrim]");
+        const crumbView = document.querySelector("[data-crumb-view]");
+
+        const navBtn = event.target.closest("[data-nav]");
+        if (navBtn) {
+          const viewName = navBtn.getAttribute("data-nav");
+          if (!viewName) return;
+          document.querySelectorAll("[data-view]").forEach((sec) => {
+            sec.hidden = sec.getAttribute("data-view") !== viewName;
+          });
+          document.querySelectorAll("[data-nav]").forEach((btn) => {
+            btn.classList.toggle("is-active", btn.getAttribute("data-nav") === viewName);
+          });
+          if (crumbView) {
+            crumbView.textContent = viewName.charAt(0).toUpperCase() + viewName.slice(1);
+          }
+          document.body.classList.remove("sidebar-open");
+          if (scrim) scrim.hidden = true;
+          return;
+        }
+
+        if (event.target.closest("[data-new-chat]")) {
+          document.querySelectorAll("[data-view]").forEach((sec) => {
+            sec.hidden = sec.getAttribute("data-view") !== "chat";
+          });
+          document.querySelectorAll("[data-nav]").forEach((btn) => {
+            btn.classList.toggle("is-active", btn.getAttribute("data-nav") === "chat");
+          });
+          if (crumbView) crumbView.textContent = "Chat";
+          const input = document.querySelector("[data-composer-input]");
+          if (input) input.focus();
+          return;
+        }
+
+        if (event.target.closest("[data-sidebar-collapse]")) {
+          if (sidebar) sidebar.classList.toggle("is-collapsed");
+          return;
+        }
+
+        if (event.target.closest("[data-sidebar-toggle]")) {
+          const open = document.body.classList.toggle("sidebar-open");
+          if (scrim) scrim.hidden = !open;
+          return;
+        }
+
+        if (event.target.closest("[data-scrim]")) {
+          document.body.classList.remove("sidebar-open");
+          if (scrim) scrim.hidden = true;
+          return;
+        }
+
+        if (event.target.closest("[data-theme-toggle]")) {
+          const next = html.getAttribute("data-theme") === "dark" ? "light" : "dark";
+          html.setAttribute("data-theme", next);
+          try { localStorage.setItem("sage.theme", next); } catch (_) {}
+          return;
+        }
+
+        if (event.target.closest("[data-jump-bottom]")) {
+          const scrollEl = document.querySelector("[data-chat-scroll]");
+          if (scrollEl) scrollEl.scrollTop = scrollEl.scrollHeight;
+        }
+      });
+    })();
+  </script>
 
   <!-- Application JavaScript -->
   <script type="module" src="assets/js/app.js"></script>

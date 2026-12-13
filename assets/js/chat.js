@@ -347,6 +347,21 @@ export class ChatView {
 
   /* ---------- model picker popover -------------------------------------- */
 
+  specialtyLabel(model) {
+    if (model?.tagline) return model.tagline;
+    const byId = {
+      'sage-neo-1a': 'Fast everyday replies & small questions',
+      'sage-oak-1': 'Balanced planning, writing & decisions',
+      'sage-spruce-3': 'Deep multi-step reasoning & trade-offs',
+      'sage-code-1': 'Writing, debugging & code review',
+      'sage-vision-1': 'Reading images, UI & visual details',
+      'sage-draft-1': 'Essays, emails & long-form voice',
+      'sage-swift-1': 'Quick lookups & minimal footprint',
+      'sage-deep-1': 'Step-by-step proofs & hard puzzles'
+    };
+    return byId[model?.id] || model?.description || 'Local browser model';
+  }
+
   closeModelPicker() {
     if (typeof this._pickerCleanup === 'function') {
       this._pickerCleanup();
@@ -370,11 +385,11 @@ export class ChatView {
     pop.setAttribute('aria-label', 'Select model');
 
     pop.innerHTML = `
-      <div class="popover__label">Chat models (WebLLM)</div>
+      <div class="popover__label">What each model is best at</div>
       <div class="popover__scroll">
         ${chatModels.map((m) => {
           const active = m.id === currentModel?.id;
-          const mlcTag = this.resolveWebLLMModelId(m);
+          const specialty = this.specialtyLabel(m);
           return `
             <button
               type="button"
@@ -383,7 +398,7 @@ export class ChatView {
             >
               <span>
                 <b>${escapeHtml(m.name)}</b>
-                <small>${escapeHtml(m.size || '')} · ${escapeHtml(mlcTag)}</small>
+                <small>${escapeHtml(specialty)}</small>
               </span>
               ${active ? `<span class="popover__check">${icon('check')}</span>` : `<span class="popover__meta">${escapeHtml(m.short || '')}</span>`}
             </button>`;

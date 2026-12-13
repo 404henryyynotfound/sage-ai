@@ -6,29 +6,32 @@
 
 import { CreateMLCEngine } from 'https://esm.run/@mlc-ai/web-llm';
 import {
-  MODELS, MODEL_BY_ID, SUGGESTIONS, GENERATORS, QUICK_PROMPTS, LIMITS
+  MODELS, MODEL_BY_ID, SUGGESTIONS
 } from './config.js';
 import { renderMarkdown, toPlainText } from './markdown.js';
 import { streamDemo } from './demo.js';
 import {
-  $, $$, escapeHtml, icon, toast, copyText, uid, greeting, titleCase,
-  estimateTokens, truncate, fileToDataUrl, mountDialog, prefersReducedMotion,
-  scrollMonth
+  $, escapeHtml, icon, toast, copyText, uid, greeting, truncate, fileToDataUrl,
+  estimateTokens, mountDialog
 } from './util.js';
-import { openPopover, closePopover } from './popover.js';
+import { openPopover } from './popover.js';
 import {
-  createChat, saveChat, getChat, deleteChat, listChats, titleFromPrompt
+  createChat, saveChat, getChat, titleFromPrompt
 } from './store.js';
-import { usageSnapshot, consume, canGenerate } from './quota.js';
 
 const SPEEDS = { natural: 1, brisk: 0.55, slow: 1.7 };
+const DEFAULT_WEBLLM_MODEL_ID = 'Llama-3.2-1B-Instruct-q4f32_1-MLC';
 
 let sharedEngine = null;
 let loadedModelId = null;
 
 async function getWebLLMEngine(modelId, onProgress) {
-  if (!navigator.gpu) {
+  if (typeof navigator === 'undefined' || !navigator.gpu) {
     throw new Error('WebGPU is not supported in this browser.');
+  }
+  const adapter = await navigator.gpu.requestAdapter();
+  if (!adapter) {
+    throw new Error('No WebGPU adapter available.');
   }
   if (!sharedEngine) {
     sharedEngine = await CreateMLCEngine(modelId, {
@@ -55,17 +58,19 @@ export class ChatView {
     this.chat = null;
     this.busy = false;
     this.aborted = false;
-    this.controller = null;
     this.attachments = [];
-    this.pendingRender = 0;
-    this.saveTimer = 0;
     this.mounted = false;
   }
 
   /* ---------- lifecycle ------------------------------------------------- */
 
   mount() {
-    if (this.mounted) return;
+    if (this.mounted) {
+      this.renderEmpty();
+      this.updateChrome();
+      this.updateJump();
+      return;
+    }
     this.mounted = true;
 
     this.scrollEl = $('[data-chat-scroll]');
@@ -78,11 +83,14 @@ export class ChatView {
     this.tokenHint = $('[data-token-hint]');
     this.attachmentsEl = $('[data-attachments]');
     this.fileInput = $('[data-file-input]');
+    this.jumpBtn = $('[data-jump-bottom]');
 
     this.bindComposer();
     this.bindActions();
     this.renderEmpty();
+    this.updateChrome();
     this.autoGrow();
+    this.updateJump();
   }
 
   bindComposer() {
@@ -98,11 +106,13 @@ export class ChatView {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !e.altKey) {
         if (window.matchMedia('(pointer: coarse)').matches) return;
         e.preventDefault();
-        this.send();
+        if (this.busy) this.stop();
+        else this.send();
       }
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
-        this.send();
+        if (this.busy) this.stop();
+        else this.send();
       }
     });
 
@@ -129,10 +139,19 @@ export class ChatView {
       e.target.value = '';
     });
 
+    this.attachmentsEl?.addEventListener('click', (e) => {
+      const rm = e.target.closest('[data-remove-attachment]');
+      if (!rm) return;
+      const idx = Number(rm.dataset.removeAttachment);
+      this.attachments.splice(idx, 1);
+      this.renderAttachments();
+    });
+
     $('[data-model-picker]')?.addEventListener('click', (e) => this.openModelPicker(e.currentTarget));
     $('[data-persona]')?.addEventListener('click', () => this.openPersona());
     $('[data-mic]')?.addEventListener('click', () => this.toggleVoice());
     $('[data-quick-fill]')?.addEventListener('click', () => this.send());
+    this.jumpBtn?.addEventListener('click', () => this.scrollToBottom(true));
   }
 
   bindActions() {
@@ -164,10 +183,13 @@ export class ChatView {
 
       if (kind === 'copy') {
         copyText(msg.content).then((ok) => toast(ok ? 'Copied to clipboard' : 'Could not copy'));
-        const svg = action.innerHTML;
+        const prevHtml = action.innerHTML;
         action.innerHTML = `${icon('check')} Copied`;
         action.classList.add('is-done');
-        setTimeout(() => { action.innerHTML = svg; action.classList.remove('is-done'); }, 1500);
+        setTimeout(() => {
+          action.innerHTML = prevHtml;
+          action.classList.remove('is-done');
+        }, 1500);
       }
       if (kind === 'retry') this.regenerate(msg.id);
       if (kind === 'settings') this.ctx.openSettings('connection');
@@ -191,11 +213,16 @@ export class ChatView {
   }
 
   get model() {
-    return MODEL_BY_ID[this.chat?.model] || MODEL_BY_ID[this.settings.defaultModel] || MODELS[1];
+    return MODEL_BY_ID[this.chat?.model] || MODEL_BY_ID[this.settings.defaultModel] || MODELS[1] || MODELS[0];
   }
 
   resolveWebLLMModelId(modelObj) {
-    return modelObj?.webllmId || modelObj?.mlcId || modelObj?.id || 'Llama-3.2-1B-Instruct-q4f32_1-MLC';
+    if (this.ctx.webllm?.resolveModelId) {
+      return this.ctx.webllm.resolveModelId(modelObj);
+    }
+    const overrides = this.settings?.modelOverrides || {};
+    if (modelObj?.id && overrides[modelObj.id]) return overrides[modelObj.id];
+    return modelObj?.webllmId || modelObj?.mlcId || modelObj?.id || DEFAULT_WEBLLM_MODEL_ID;
   }
 
   ensureChat(overrides = {}) {
@@ -212,6 +239,7 @@ export class ChatView {
     this.ctx.setActiveChat(null);
     this.attachments = [];
     this.renderAttachments();
+    if (this.messagesEl) this.messagesEl.innerHTML = '';
     if (this.inputEl) {
       this.inputEl.value = '';
       this.autoGrow();
@@ -243,6 +271,7 @@ export class ChatView {
   clearActive() {
     this.chat = null;
     this.ctx.setActiveChat(null);
+    if (this.messagesEl) this.messagesEl.innerHTML = '';
     this.renderEmpty();
     this.updateChrome();
   }
@@ -270,12 +299,12 @@ export class ChatView {
   updateChrome() {
     const model = this.model;
     const name = $('[data-model-name]');
-    if (name) name.textContent = model?.short || 'Sage';
+    if (name) name.textContent = model?.short || model?.name || 'Sage';
     const crumb = $('[data-crumb-chat]');
     if (crumb) crumb.textContent = this.chat?.title || 'New conversation';
     const personaNote = $('[data-persona-note]');
     if (personaNote) {
-      const custom = this.chat?.systemPrompt || this.chat?.temperature != null;
+      const custom = Boolean(this.chat?.systemPrompt || this.chat?.temperature != null);
       personaNote.textContent = custom ? 'Custom' : '';
     }
     this.renderEmpty();
@@ -296,7 +325,8 @@ export class ChatView {
     const user = this.user;
     const firstName = user?.name ? user.name.split(/\s+/)[0] : '';
     const model = this.model;
-    const hasWebGpu = typeof navigator !== 'undefined' && Boolean(navigator.gpu);
+    const conn = this.ctx.getConnection?.();
+    const hasWebGpu = conn ? Boolean(conn.online || conn.webgpu) : (typeof navigator !== 'undefined' && Boolean(navigator.gpu));
     const showDemo = !hasWebGpu && this.settings.demoFallback !== false;
     const suggestions = SUGGESTIONS.map((s) => `
       <button class="suggestion" type="button" data-suggestion="${s.id}">
@@ -338,6 +368,7 @@ export class ChatView {
     this.renderEmpty();
     messages.forEach((m) => this.appendMessage(m));
     this.updateChrome();
+    this.updateJump();
   }
 
   messageHead(msg) {
@@ -513,6 +544,7 @@ export class ChatView {
             if (this.aborted) return;
             assistantMsg.content += token;
             this.updateMessageNode(assistantMsg);
+            this.scrollToBottom();
           },
         });
       } else if (!this.aborted) {
@@ -531,6 +563,7 @@ export class ChatView {
       this.updateMessageNode(assistantMsg);
       saveChat(chat);
       this.ctx.onChatsChanged();
+      this.updateJump();
     }
   }
 
@@ -541,6 +574,7 @@ export class ChatView {
   }
 
   setSendState(isBusy) {
+    this.composerEl?.classList.toggle('is-busy', Boolean(isBusy));
     if (!this.sendBtn) return;
     this.sendBtn.setAttribute('aria-label', isBusy ? 'Stop generating' : 'Send message');
     this.sendBtn.title = isBusy ? 'Stop' : 'Send';
@@ -549,13 +583,13 @@ export class ChatView {
   autoGrow() {
     if (!this.inputEl) return;
     this.inputEl.style.height = 'auto';
-    this.inputEl.style.height = `${Math.min(this.inputEl.scrollHeight, 220)}px`;
+    this.inputEl.style.height = `${Math.min(this.inputEl.scrollHeight, 190)}px`;
   }
 
   updateTokenHint() {
     if (!this.tokenHint || !this.inputEl) return;
     const count = estimateTokens(this.inputEl.value || '');
-    this.tokenHint.textContent = count ? `~${count} tokens` : '';
+    this.tokenHint.textContent = count ? `~${count} tok` : '';
   }
 
   async addAttachment(file) {
@@ -567,9 +601,10 @@ export class ChatView {
 
   renderAttachments() {
     if (!this.attachmentsEl) return;
-    this.attachmentsEl.innerHTML = this.attachments.map((a) => `
-      <span class="attachment-chip">
-        <span>${escapeHtml(a.name || 'Image')}</span>
+    this.attachmentsEl.innerHTML = this.attachments.map((a, idx) => `
+      <span class="attachment" title="${escapeHtml(a.name || 'Image')}">
+        <img src="${a.dataUrl}" alt="${escapeHtml(a.name || 'Attachment')}">
+        <button type="button" data-remove-attachment="${idx}" aria-label="Remove attachment">×</button>
       </span>`).join('');
   }
 
@@ -579,10 +614,13 @@ export class ChatView {
     if (force || nearBottom) {
       this.scrollEl.scrollTop = this.scrollEl.scrollHeight;
     }
+    this.updateJump();
   }
 
   updateJump() {
-    // Placeholder for jump-to-bottom button visibility if present in DOM
+    if (!this.jumpBtn || !this.scrollEl) return;
+    const distance = this.scrollEl.scrollHeight - this.scrollEl.scrollTop - this.scrollEl.clientHeight;
+    this.jumpBtn.classList.toggle('is-visible', distance > 180);
   }
 
   openModelPicker(anchor) {
@@ -624,6 +662,7 @@ export class ChatView {
     if (!msg || !this.inputEl) return;
     this.inputEl.value = msg.content || '';
     this.autoGrow();
+    this.updateTokenHint();
     this.inputEl.focus();
   }
 

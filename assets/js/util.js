@@ -1,137 +1,165 @@
 /* ==========================================================================
-   SageAI — small utilities. No dependencies, no framework.
+   SageAI — DOM helpers, formatting, icons, toasts and modal dialogs
    ========================================================================== */
 
-export const $ = (sel, root = document) => root.querySelector(sel);
-export const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
-
-export function escapeHtml(value) {
-  return String(value == null ? '' : value).replace(/[&<>"']/g, (c) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-  }[c]));
-}
-
-export function icon(name, cls = '') {
-  return `<svg class="${cls}" aria-hidden="true" focusable="false"><use href="#i-${name}"></use></svg>`;
-}
-
-export function uid(prefix = 'x') {
-  const rand = crypto.getRandomValues(new Uint32Array(2));
-  return `${prefix}_${Date.now().toString(36)}${rand[0].toString(36)}${rand[1].toString(36)}`;
-}
-
-export const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
-
-export function debounce(fn, wait = 200) {
-  let t = 0;
-  return (...args) => {
-    clearTimeout(t);
-    t = setTimeout(() => fn(...args), wait);
-  };
-}
-
-/* ---------- storage ----------------------------------------------------- */
-
-export const storage = {
-  get(key, fallback = null) {
-    try {
-      const raw = localStorage.getItem(key);
-      return raw == null ? fallback : JSON.parse(raw);
-    } catch (_) {
-      return fallback;
-    }
-  },
-  set(key, value) {
-    try {
-      localStorage.setItem(key, JSON.stringify(value));
-      return true;
-    } catch (err) {
-      console.warn('[sage] storage full or unavailable', err);
-      return false;
-    }
-  },
-  string(key, fallback = '') {
-    try { return localStorage.getItem(key) ?? fallback; } catch (_) { return fallback; }
-  },
-  setString(key, value) {
-    try { localStorage.setItem(key, value); return true; } catch (_) { return false; }
-  },
-  remove(key) {
-    try { localStorage.removeItem(key); } catch (_) {}
-  }
+const ICONS = {
+  alert: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.8 1.8 18.2a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.8a2 2 0 0 0-3.4 0Z"/></svg>',
+  arrow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+  'arrow-down': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"/></svg>',
+  chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12c0 4.4-4 8-9 8a9.8 9.8 0 0 1-3.5-.6L3 21l1.6-4.2A7.7 7.7 0 0 1 3 12c0-4.4 4-8 9-8s9 3.6 9 8Z"/></svg>',
+  clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>',
+  cpu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M9.5 3v2M14.5 3v2M9.5 19v2M14.5 19v2M3 9.5h2M3 14.5h2M19 9.5h2M19 14.5h2"/></svg>',
+  database: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg>',
+  download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"/></svg>',
+  edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5Z"/></svg>',
+  github: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.58 2 12.25c0 4.53 2.87 8.37 6.84 9.73.5.09.68-.22.68-.49 0-.24-.01-.88-.01-1.73-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.5-1.11-1.5-.9-.64.07-.63.07-.63 1 .07 1.53 1.06 1.53 1.06.89 1.56 2.34 1.11 2.91.85.09-.66.35-1.11.63-1.37-2.22-.26-4.56-1.14-4.56-5.06 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05a9.35 9.35 0 0 1 5 0c1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.93-2.35 4.79-4.58 5.05.36.32.68.94.68 1.9 0 1.37-.01 2.48-.01 2.82 0 .27.18.59.69.49A10.02 10.02 0 0 0 22 12.25C22 6.58 17.52 2 12 2Z"/></svg>',
+  image: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m4 17 5-5 3.5 3.5 2.5-2.5 4 4"/></svg>',
+  key: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="m11.2 11.8 8.8-8.8M17.5 5.5l2.5 2.5M15 8l2 2"/></svg>',
+  keyboard: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6.5" width="19" height="11" rx="2.5"/><path d="M6.5 10.5h.01M10 10.5h.01M13.5 10.5h.01M17 10.5h.01M7 14h10"/></svg>',
+  layers: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 8.5 4.5L12 12 3.5 7.5 12 3Z"/><path d="m4.5 12 7.5 4 7.5-4M4.5 16.5 12 20.5l7.5-4"/></svg>',
+  leaf: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19C4 10 9.5 4.5 20 4c.5 9.5-4.5 15.5-13 15.5"/><path d="M4 21c2.5-6 6-9.5 11-12"/></svg>',
+  lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>',
+  logout: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>',
+  palette: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 0 0 0 18h1.5a2 2 0 0 0 0-4H12a2 2 0 0 1 0-4h5a4 4 0 0 0 0-8h-5Z"/><circle cx="8" cy="11" r="1"/><circle cx="11" cy="7.5" r="1"/><circle cx="15.5" cy="7.5" r="1"/></svg>',
+  refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 0 1-13.7 5.7L4 15.4M4 12a8 8 0 0 1 13.7-5.7L20 8.6"/><path d="M20 4v4.6h-4.6M4 20v-4.6h4.6"/></svg>',
+  shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 19 5.8v5.9c0 4.3-2.9 7.5-7 9-4.1-1.5-7-4.7-7-9V5.8L12 3Z"/><path d="m9 12 2 2 4-4"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M7 7l1 13a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2l1-13"/></svg>',
+  user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></svg>',
+  volume: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>',
+  zap: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M13 2 4.5 13.5h6l-.5 8.5 9.5-11.5h-6L13 2Z"/></svg>'
 };
 
-export function dateKey(d = new Date()) {
-  const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
-  return local.toISOString().slice(0, 10);
+export function icon(name) {
+  return ICONS[name] || ICONS.chat || '';
 }
 
-/* ---------- formatting -------------------------------------------------- */
-
-export function formatRelative(ts) {
-  const diff = Date.now() - Number(ts || 0);
-  if (!Number.isFinite(diff)) return '';
-  if (diff < 60e3) return 'just now';
-  if (diff < 3600e3) return `${Math.floor(diff / 60e3)}m ago`;
-  if (diff < 86400e3) return `${Math.floor(diff / 3600e3)}h ago`;
-  if (diff < 7 * 86400e3) return `${Math.floor(diff / 86400e3)}d ago`;
-  return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+export function $(selector, scope = document) {
+  return scope ? scope.querySelector(selector) : null;
 }
 
-export function formatBytes(bytes) {
-  if (!bytes) return '0 B';
-  const units = ['B', 'KB', 'MB', 'GB'];
-  const i = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
-  return `${(bytes / 1024 ** i).toFixed(i ? 1 : 0)} ${units[i]}`;
+export function $$(selector, scope = document) {
+  return scope ? Array.from(scope.querySelectorAll(selector)) : [];
 }
 
-export function formatClock(ts) {
-  return new Date(ts).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+export function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&')
+    .replace(/</g, '<')
+    .replace(/>/g, '>')
+    .replace(/"/g, '"')
+    .replace(/'/g, ''');
+}
+
+export function clamp(val, min, max) {
+  const n = Number(val);
+  if (Number.isNaN(n)) return min;
+  return Math.min(max, Math.max(min, n));
+}
+
+export function truncate(str, max = 120) {
+  const s = String(str ?? '');
+  if (s.length <= max) return s;
+  return `${s.slice(0, Math.max(0, max - 1)).trimEnd()}…`;
 }
 
 export function titleCase(str) {
-  return String(str).replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
-export function truncate(str, n = 60) {
-  const s = String(str || '').replace(/\s+/g, ' ').trim();
-  return s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s;
-}
-
-export function estimateTokens(text) {
-  return Math.max(1, Math.round(String(text || '').length / 4));
+  return String(str ?? '')
+    .toLowerCase()
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
 }
 
 export function greeting() {
   const h = new Date().getHours();
-  if (h < 5) return 'Still up';
+  if (h < 5) return 'Up late';
   if (h < 12) return 'Good morning';
   if (h < 18) return 'Good afternoon';
   return 'Good evening';
 }
 
-/* ---------- clipboard & files ------------------------------------------ */
+export function uid(prefix = 'id') {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `${prefix}_${crypto.randomUUID().slice(0, 8)}`;
+  }
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+export function estimateTokens(text) {
+  const clean = String(text ?? '').trim();
+  if (!clean) return 0;
+  return Math.max(1, Math.ceil(clean.length / 4));
+}
+
+export function formatBytes(bytes) {
+  const num = Number(bytes) || 0;
+  if (num < 1024) return `${num} B`;
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  let val = num / 1024;
+  let idx = 0;
+  while (val >= 1024 && idx < units.length - 1) {
+    val /= 1024;
+    idx += 1;
+  }
+  return `${val.toFixed(val >= 10 ? 0 : 1)} ${units[idx]}`;
+}
+
+export function formatRelative(ts) {
+  if (!ts) return 'recently';
+  const date = typeof ts === 'number' ? new Date(ts) : new Date(String(ts));
+  if (Number.isNaN(date.getTime())) return 'recently';
+  const diffSec = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
+  if (diffSec < 60) return 'just now';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDay = Math.floor(diffHr / 24);
+  if (diffDay < 30) return `${diffDay}d ago`;
+  return date.toLocaleDateString();
+}
+
+export function prefersReducedMotion() {
+  if (typeof window === 'undefined' || !window.matchMedia) return false;
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+export function scrollMonth(el, delta = 1) {
+  if (!el) return;
+  el.scrollBy({
+    left: delta * Math.max(200, Math.round(el.clientWidth * 0.7)),
+    behavior: prefersReducedMotion() ? 'auto' : 'smooth'
+  });
+}
 
 export async function copyText(text) {
-  const value = String(text ?? '');
+  const val = String(text ?? '');
   try {
-    await navigator.clipboard.writeText(value);
-    return true;
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(val);
+      return true;
+    }
+  } catch (_) {}
+
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = val;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return Boolean(ok);
   } catch (_) {
-    const area = document.createElement('textarea');
-    area.value = value;
-    area.setAttribute('readonly', '');
-    area.style.cssText = 'position:fixed;top:-1000px;opacity:0';
-    document.body.appendChild(area);
-    area.select();
-    let ok = false;
-    try { ok = document.execCommand('copy'); } catch (_) {}
-    area.remove();
-    return ok;
+    return false;
   }
 }
 
-export function downloadBlob(blob, filename) {
+export function downloadBlob(blob, filename = 'download.json') {
+  if (!blob) return;
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -139,165 +167,176 @@ export function downloadBlob(blob, filename) {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 4000);
-}
-
-export function downloadDataUrl(dataUrl, filename) {
-  const a = document.createElement('a');
-  a.href = dataUrl;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export function fileToDataUrl(file) {
   return new Promise((resolve, reject) => {
+    if (!file) {
+      reject(new Error('No file provided'));
+      return;
+    }
     const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(reader.error);
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(reader.error || new Error('Could not read file'));
     reader.readAsDataURL(file);
   });
 }
 
-/* ---------- toasts ------------------------------------------------------ */
-
-let toastTimer = 0;
-export function toast(message, kind = 'ok', ms = 2600) {
-  const host = $('[data-toasts]') || document.body;
-  const node = document.createElement('div');
-  node.className = `toast${kind === 'error' ? ' toast--error' : ''}`;
-  node.setAttribute('role', 'status');
-  node.innerHTML = `${icon(kind === 'error' ? 'alert' : 'check')}<span>${escapeHtml(message)}</span>`;
-  host.appendChild(node);
-  clearTimeout(toastTimer);
-  setTimeout(() => {
-    node.classList.add('is-out');
-    setTimeout(() => node.remove(), 200);
-  }, ms);
-  return node;
+function ensureToastHost() {
+  if (typeof document === 'undefined' || !document.body) return null;
+  let host = document.querySelector('[data-toast-host]');
+  if (!host) {
+    host = document.createElement('div');
+    host.className = 'toast-host';
+    host.setAttribute('data-toast-host', 'true');
+    host.setAttribute('aria-live', 'polite');
+    document.body.appendChild(host);
+  }
+  return host;
 }
 
-/* ---------- dialogs ----------------------------------------------------- */
+export function toast(message, type = 'info') {
+  const host = ensureToastHost();
+  if (!host) return;
+  const item = document.createElement('div');
+  item.className = `toast toast--${type}`;
+  item.textContent = String(message ?? '');
+  host.appendChild(item);
 
-let activeDialog = null;
-let lastFocus = null;
+  requestAnimationFrame(() => {
+    if (item && item.classList) item.classList.add('is-visible');
+  });
 
-export function mountDialog(node, { onClose, wide = false } = {}) {
-  closeDialog();
-  lastFocus = document.activeElement;
-  const root = $('[data-modal-root]');
-  const wrap = document.createElement('div');
-  wrap.className = 'modal-root';
-  wrap.setAttribute('role', 'dialog');
-  wrap.setAttribute('aria-modal', 'true');
-  node.classList.add('modal');
-  if (wide) node.classList.add('modal--wide');
-  wrap.appendChild(node);
-  root.innerHTML = '';
-  root.appendChild(wrap);
-  document.body.classList.add('has-dialog');
+  window.setTimeout(() => {
+    if (item && item.classList) item.classList.remove('is-visible');
+    window.setTimeout(() => item.remove(), 220);
+  }, 2600);
+}
 
-  const previousOverflow = document.body.style.overflow;
-  document.body.style.overflow = 'hidden';
-
-  const focusables = () => Array.from(wrap.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),select,textarea,[tabindex]:not([tabindex="-1"])')).filter((el) => el.offsetParent !== null);
-
-  const onKey = (e) => {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      close();
-      return;
-    }
-    if (e.key === 'Tab') {
-      const list = focusables();
-      if (!list.length) return;
-      const first = list[0];
-      const last = list[list.length - 1];
-      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-    }
-  };
-
-  const onBackdrop = (e) => {
-    if (e.target === wrap) close();
-  };
-
-  function close() {
-    document.removeEventListener('keydown', onKey);
-    wrap.removeEventListener('mousedown', onBackdrop);
-    document.body.classList.remove('has-dialog');
-    document.body.style.overflow = previousOverflow;
-    root.innerHTML = '';
-    activeDialog = null;
-    if (lastFocus && lastFocus.focus) lastFocus.focus();
-    onClose?.();
+export function mountDialog(optionsOrNode = {}) {
+  if (typeof document === 'undefined' || !document.body) {
+    return () => {};
   }
 
-  document.addEventListener('keydown', onKey);
-  wrap.addEventListener('mousedown', onBackdrop);
-  activeDialog = { close };
-  root.appendChild(wrap);
+  const isElement = typeof HTMLElement !== 'undefined' && optionsOrNode instanceof HTMLElement;
+  const opts = isElement ? { contentNode: optionsOrNode } : (optionsOrNode || {});
+  const host = opts.container || document.querySelector('[data-dialog-root]') || document.body;
 
-  setTimeout(() => {
-    const target = node.querySelector('[data-autofocus]') || focusables()[0];
-    target?.focus();
-  }, 40);
+  const backdrop = document.createElement('div');
+  backdrop.className = 'modal-backdrop';
+  backdrop.setAttribute('role', 'presentation');
 
+  const panel = document.createElement('div');
+  panel.className = 'modal';
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-modal', 'true');
+
+  if (opts.contentNode) {
+    panel.appendChild(opts.contentNode);
+  } else {
+    const title = escapeHtml(opts.title || 'Dialog');
+    const bodyHtml = opts.body || '';
+    const confirmLabel = escapeHtml(opts.confirmLabel || opts.confirm || 'Save');
+    const cancelLabel = escapeHtml(opts.cancelLabel || opts.cancel || 'Cancel');
+    const dangerClass = opts.danger ? ' btn--danger' : ' btn--primary';
+
+    panel.innerHTML = `
+      <div class="modal__head">
+        <div><h2 class="modal__title">${title}</h2></div>
+        <button class="icon-btn" type="button" data-dialog-close aria-label="Close">${icon('close')}</button>
+      </div>
+      <div class="modal__body">${bodyHtml}</div>
+      <div class="modal__foot">
+        <button class="btn btn--quiet" type="button" data-dialog-close>${cancelLabel}</button>
+        <button class="btn${dangerClass}" type="button" data-dialog-confirm>${confirmLabel}</button>
+      </div>`;
+  }
+
+  backdrop.appendChild(panel);
+  host.appendChild(backdrop);
+
+  requestAnimationFrame(() => {
+    if (backdrop && backdrop.classList) backdrop.classList.add('is-open');
+    if (panel && panel.classList) panel.classList.add('is-open');
+  });
+
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    document.removeEventListener('keydown', onKeyDown);
+    if (backdrop && backdrop.classList) backdrop.classList.remove('is-open');
+    if (panel && panel.classList) panel.classList.remove('is-open');
+    window.setTimeout(() => backdrop.remove(), 160);
+    if (typeof opts.onClose === 'function') opts.onClose();
+  };
+
+  const onKeyDown = (e) => {
+    if (e.key === 'Escape') close();
+  };
+
+  document.addEventListener('keydown', onKeyDown);
+
+  backdrop.addEventListener('click', (e) => {
+    if (e.target === backdrop || e.target.closest('[data-dialog-close], [data-close-dialog]')) {
+      close();
+    }
+  });
+
+  panel.querySelector('[data-dialog-confirm]')?.addEventListener('click', () => {
+    if (typeof opts.onConfirm === 'function') {
+      const result = opts.onConfirm(panel);
+      if (result !== false) close();
+    } else {
+      close();
+    }
+  });
+
+  if (!isElement) {
+    return close;
+  }
   return close;
 }
 
-export function closeDialog() {
-  activeDialog?.close();
-}
-
-export function confirmDialog({ title, body, confirm = 'Confirm', cancel = 'Cancel', danger = false }) {
+export function confirmDialog(opts = {}) {
   return new Promise((resolve) => {
+    let settled = false;
+    const finish = (val) => {
+      if (settled) return;
+      settled = true;
+      resolve(Boolean(val));
+    };
+
     const node = document.createElement('div');
     node.innerHTML = `
       <div class="modal__head">
-        <div><h2 class="modal__title">${escapeHtml(title)}</h2>${body ? `<p class="modal__sub">${escapeHtml(body)}</p>` : ''}</div>
+        <div>
+          <h2 class="modal__title">${escapeHtml(opts.title || 'Are you sure?')}</h2>
+          ${opts.body ? `<p class="modal__sub">${escapeHtml(opts.body)}</p>` : ''}
+        </div>
+        <button class="icon-btn" type="button" data-close-dialog aria-label="Close">${icon('close')}</button>
       </div>
       <div class="modal__foot">
-        <button class="btn btn--quiet" data-no>${escapeHtml(cancel)}</button>
-        <button class="btn ${danger ? 'btn--danger' : 'btn--primary'}" data-yes>${escapeHtml(confirm)}</button>
+        <button class="btn btn--quiet" type="button" data-cancel>${escapeHtml(opts.cancel || 'Cancel')}</button>
+        <button class="btn ${opts.danger ? 'btn--danger' : 'btn--primary'}" type="button" data-confirm>${escapeHtml(opts.confirm || 'Confirm')}</button>
       </div>`;
-    const close = mountDialog(node, { onClose: () => resolve(false) });
-    node.querySelector('[data-no]').addEventListener('click', () => { resolve(false); close(); });
-    node.querySelector('[data-yes]').addEventListener('click', () => { resolve(true); close(); });
+
+    const close = mountDialog({
+      contentNode: node,
+      onClose: () => finish(false)
+    });
+
+    node.querySelectorAll('[data-close-dialog], [data-cancel]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        finish(false);
+        close();
+      });
+    });
+
+    node.querySelector('[data-confirm]')?.addEventListener('click', () => {
+      finish(true);
+      close();
+    });
   });
-}
-
-/* ---------- system helpers --------------------------------------------- */
-
-export function prefersReducedMotion() {
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
-
-export function isMac() {
-  return /Mac|iPhone|iPad/.test(navigator.platform || '') || /Mac/.test(navigator.userAgent);
-}
-
-export function modKey() {
-  return isMac() ? '⌘' : 'Ctrl';
-}
-
-export function scrollMonth(ts) {
-  const d = new Date(ts);
-  const now = new Date();
-  if (d.toDateString() === now.toDateString()) return 'Today';
-  const y = new Date(now.getTime() - 86400e3);
-  if (d.toDateString() === y.toDateString()) return 'Yesterday';
-  if (now - d < 7 * 86400e3) return 'Previous 7 days';
-  return d.toLocaleDateString(undefined, { month: 'long', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
-}
-
-export function nextMidnight() {
-  const d = new Date();
-  d.setHours(24, 0, 0, 0);
-  return d;
-}
-
-export function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }

@@ -1,9 +1,9 @@
 /* ==========================================================================
    SageAI — settings view.
-   Account, appearance, connection, conversation defaults, studio and data.
+   Account, appearance, WebLLM connection, conversation defaults, studio and data.
    ========================================================================== */
 
-import { MODELS, VERSION, APP_NAME, MOTTO, SHORTCUTS } from './config.js';
+import { MODELS, DEFAULT_WEBLLM_MODEL, VERSION, APP_NAME, MOTTO, SHORTCUTS } from './config.js';
 import { updateProfile, changePassword, deleteAccount } from './auth.js';
 import { usageSnapshot } from './quota.js';
 import { clearMedia } from './media.js';
@@ -45,13 +45,16 @@ export function createSettings(ctx) {
   function render() {
     if (!root) return;
     const settings = s();
+    const activeWebllmModel = settings.webllmModel || DEFAULT_WEBLLM_MODEL;
+    const maxTokensVal = settings.maxTokens ?? 2048;
+
     root.innerHTML = `
       <div class="page">
         <div class="page-head">
           <div>
             <span class="page-head__eyebrow">${icon('settings')} Settings</span>
             <h1>Make it <em>yours.</em></h1>
-            <p>Everything here is stored in this browser. No SageAI account server, no analytics, no third-party calls except the Ollama endpoint you choose.</p>
+            <p>Everything here is stored in this browser. No SageAI account server, no analytics, and inference runs locally via WebLLM and WebGPU when supported.</p>
           </div>
           <div class="page-head__actions">
             <a class="btn btn--quiet btn--sm" href="index.html">${icon('arrow')} Back to site</a>
@@ -62,7 +65,7 @@ export function createSettings(ctx) {
           <nav class="settings-nav" aria-label="Settings sections">
             <a href="#account" class="is-active">Account</a>
             <a href="#appearance">Appearance</a>
-            <a href="#connection">Connection</a>
+            <a href="#connection">WebLLM</a>
             <a href="#conversation">Conversation</a>
             <a href="#studio-settings">Studio</a>
             <a href="#data">Data</a>
@@ -111,8 +114,8 @@ export function createSettings(ctx) {
                     <p>Scale the whole interface without zooming the page.</p>
                   </div>
                   <div class="setting-row__control">
-                    <input class="range" style="width:130px" type="range" min="0.9" max="1.15" step="0.05" value="${settings.fontScale}" data-font-scale aria-label="Text size">
-                    <span class="range-val" data-font-val>${Math.round(settings.fontScale * 100)}%</span>
+                    <input class="range" style="width:130px" type="range" min="0.9" max="1.15" step="0.05" value="${settings.fontScale ?? 1}" data-font-scale aria-label="Text size">
+                    <span class="range-val" data-font-val>${Math.round((settings.fontScale ?? 1) * 100)}%</span>
                   </div>
                 </div>
                 <div class="setting-row">
@@ -129,34 +132,25 @@ export function createSettings(ctx) {
             </section>
 
             <section class="settings-section" id="connection">
-              <div class="settings-section__title">${icon('cpu')} Ollama connection</div>
+              <div class="settings-section__title">${icon('cpu')} WebLLM runtime</div>
               <div class="section-card">
                 <div class="setting-row setting-row--stack">
                   <div class="setting-row__text">
-                    <b>Endpoint</b>
-                    <p>Where Ollama is listening. Usually <code>http://localhost:11434</code>. Requests go straight from this tab to your machine.</p>
+                    <b>Default MLC model ID</b>
+                    <p>Model weights download into your browser cache on first run and execute locally via WebGPU.</p>
                   </div>
                   <div style="width:100%">
                     <div class="endpoint-row">
-                      <input class="input" data-endpoint value="${escapeHtml(settings.endpoint)}" placeholder="http://localhost:11434" spellcheck="false" autocomplete="off">
-                      <button class="btn btn--primary btn--sm" type="button" data-save-endpoint>Test &amp; save</button>
+                      <input class="input" data-webllm-model value="${escapeHtml(activeWebllmModel)}" placeholder="${escapeHtml(DEFAULT_WEBLLM_MODEL)}" spellcheck="false" autocomplete="off">
+                      <button class="btn btn--primary btn--sm" type="button" data-save-webllm>Check & save</button>
                     </div>
                     <div class="test-result" data-test-result></div>
                   </div>
                 </div>
                 <div class="setting-row">
                   <div class="setting-row__text">
-                    <b>API key <span class="muted" style="font-weight:400">(optional)</span></b>
-                    <p>Only needed if a proxy in front of Ollama requires a bearer token.</p>
-                  </div>
-                  <div class="setting-row__control" style="width:min(230px,100%)">
-                    <input class="input" type="password" data-api-key value="${escapeHtml(settings.apiKey || '')}" placeholder="Bearer token" autocomplete="off">
-                  </div>
-                </div>
-                <div class="setting-row">
-                  <div class="setting-row__text">
                     <b>Demo fallback</b>
-                    <p>If Ollama is unreachable, answer from the built-in rehearsal engine instead of failing. The reply is clearly marked as demo.</p>
+                    <p>If WebGPU is unavailable or model loading fails, answer from the built-in rehearsal engine instead of failing. The reply is clearly marked as demo.</p>
                   </div>
                   <label class="switch setting-row__control">
                     <input type="checkbox" data-demo-fallback${settings.demoFallback !== false ? ' checked' : ''}>
@@ -165,8 +159,8 @@ export function createSettings(ctx) {
                 </div>
                 <div class="setting-row setting-row--stack">
                   <div class="setting-row__text">
-                    <b>Installed on this machine</b>
-                    <p data-installed-line>Checking…</p>
+                    <b>Browser & catalog status</b>
+                    <p data-installed-line>Checking WebGPU…</p>
                   </div>
                   <div class="custom-models" data-installed-chips></div>
                 </div>
@@ -175,39 +169,34 @@ export function createSettings(ctx) {
               <div class="section-card">
                 <div class="section-card__head">
                   <div>
-                    <h2>First run, three commands</h2>
-                    <p>Ollama runs the models. SageAI is only the window.</p>
+                    <h2>How in-browser WebLLM runs</h2>
+                    <p>No local server or port forwarding is required—just a WebGPU-enabled browser.</p>
                   </div>
                 </div>
                 <div class="onboard-steps">
                   <div class="onboard-step">
                     <span class="onboard-step__num">1</span>
                     <div style="width:100%">
-                      <b>Install Ollama</b>
-                      <p>One installer for macOS, Windows and Linux.</p>
-                      <div class="onboard-code"><span>brew install ollama</span><button class="copy-btn" type="button" data-copy="brew install ollama">${icon('copy')} Copy</button></div>
+                      <b>Use a WebGPU browser</b>
+                      <p>Chrome, Edge, or another browser with WebGPU enabled and sufficient free memory for model weights.</p>
+                      <div class="onboard-code"><span>${escapeHtml(DEFAULT_WEBLLM_MODEL)}</span><button class="copy-btn" type="button" data-copy="${escapeHtml(DEFAULT_WEBLLM_MODEL)}">${icon('copy')} Copy</button></div>
                     </div>
                   </div>
                   <div class="onboard-step">
                     <span class="onboard-step__num">2</span>
                     <div style="width:100%">
-                      <b>Allow this origin and start it</b>
-                      <p>Browsers block cross-origin requests by default. Permitting <code>sage-ai.surge.sh</code> and local development is enough.</p>
-                      <div class="onboard-code"><span>OLLAMA_ORIGINS=https://sage-ai.surge.sh,http://localhost:8099 ollama serve</span><button class="copy-btn" type="button" data-copy="OLLAMA_ORIGINS=https://sage-ai.surge.sh,http://localhost:8099 ollama serve">${icon('copy')} Copy</button></div>
+                      <b>Pick a Sage persona or MLC model</b>
+                      <p>Choose a model in Chat or Models; larger parameter sizes require more GPU memory and take longer to download once.</p>
                     </div>
                   </div>
                   <div class="onboard-step">
                     <span class="onboard-step__num">3</span>
                     <div style="width:100%">
-                      <b>Pull a model</b>
-                      <p>Start with the default: <code>qwen2.5:7b</code> (~4.7 GB). Neo only needs 2 GB.</p>
-                      <div class="onboard-code"><span>ollama pull qwen2.5:7b</span><button class="copy-btn" type="button" data-copy="ollama pull qwen2.5:7b">${icon('copy')} Copy</button></div>
+                      <b>Prompt directly in Chat</b>
+                      <p>Once weights are cached by WebLLM, subsequent runs load faster from browser storage.</p>
                     </div>
                   </div>
                 </div>
-                <p class="field__hint" style="margin-top:14px">
-                  HTTPS sites may not reach plain <code>http://localhost</code> in every browser. Chromium allows localhost from secure origins; Firefox can be stricter. If in doubt, run Ollama behind a local HTTPS proxy or use a Chromium-based browser.
-                </p>
               </div>
             </section>
 
@@ -231,29 +220,29 @@ export function createSettings(ctx) {
                     <p>Lower is steadier and more literal. Higher wanders further.</p>
                   </div>
                   <div class="setting-row__control">
-                    <input class="range" style="width:130px" type="range" min="0" max="1.2" step="0.05" value="${settings.temperature}" data-temperature>
-                    <span class="range-val" data-temp-val>${settings.temperature.toFixed(2)}</span>
+                    <input class="range" style="width:130px" type="range" min="0" max="1.2" step="0.05" value="${settings.temperature ?? 0.7}" data-temperature>
+                    <span class="range-val" data-temp-val>${Number(settings.temperature ?? 0.7).toFixed(2)}</span>
                   </div>
                 </div>
                 <div class="setting-row">
                   <div class="setting-row__text">
-                    <b>Context window</b>
-                    <p>How much of the conversation the model can hold. Larger uses more memory.</p>
+                    <b>Max response tokens</b>
+                    <p>Upper token cap per generated reply.</p>
                   </div>
                   <div class="setting-row__control">
-                    <select class="select mini-select" data-num-ctx>
-                      ${[4096, 8192, 16384, 32768].map((n) => `<option value="${n}"${n === settings.numCtx ? ' selected' : ''}>${n.toLocaleString()} tokens</option>`).join('')}
+                    <select class="select mini-select" data-max-tokens>
+                      ${[512, 1024, 2048, 4096].map((n) => `<option value="${n}"${n === maxTokensVal ? ' selected' : ''}>${n.toLocaleString()} tokens</option>`).join('')}
                     </select>
                   </div>
                 </div>
                 <div class="setting-row">
                   <div class="setting-row__text">
                     <b>Demo cadence</b>
-                    <p>How quickly the rehearsal engine types when Ollama isn't connected.</p>
+                    <p>How quickly the rehearsal engine types when WebLLM isn't active.</p>
                   </div>
                   <div class="setting-row__control">
                     <div class="segmented" data-speed>
-                      ${[['slow', 'Slow'], ['natural', 'Natural'], ['brisk', 'Brisk']].map(([v, l]) => `<button type="button" data-speed-val="${v}" aria-selected="${settings.streamSpeed === v}">${l}</button>`).join('')}
+                      ${[['slow', 'Slow'], ['natural', 'Natural'], ['brisk', 'Brisk']].map(([v, l]) => `<button type="button" data-speed-val="${v}" aria-selected="${(settings.streamSpeed || 'natural') === v}">${l}</button>`).join('')}
                     </div>
                   </div>
                 </div>
@@ -277,7 +266,7 @@ export function createSettings(ctx) {
                   </div>
                   <div class="setting-row__control">
                     <select class="select mini-select" data-default-style>
-                      ${Object.entries(SEED_STYLES).map(([k, v]) => `<option value="${k}"${k === settings.defaultStyle ? ' selected' : ''}>${v.name}</option>`).join('')}
+                      ${Object.entries(SEED_STYLES).map(([k, v]) => `<option value="${k}"${k === settings.defaultStyle ? ' selected' : ''}>${escapeHtml(v.name)}</option>`).join('')}
                     </select>
                   </div>
                 </div>
@@ -292,15 +281,6 @@ export function createSettings(ctx) {
                       <option value="landscape"${settings.imageSize === 'landscape' ? ' selected' : ''}>Landscape</option>
                       <option value="portrait"${settings.imageSize === 'portrait' ? ' selected' : ''}>Portrait</option>
                     </select>
-                  </div>
-                </div>
-                <div class="setting-row">
-                  <div class="setting-row__text">
-                    <b>External image endpoint <span class="muted" style="font-weight:400">(optional)</span></b>
-                    <p>If you run Automatic1111 or a compatible API locally, Sage Seed will try it first and fall back to the built-in renderer.</p>
-                  </div>
-                  <div class="setting-row__control" style="width:min(260px,100%)">
-                    <input class="input" data-sd-endpoint value="${escapeHtml(settings.sdEndpoint || '')}" placeholder="http://127.0.0.1:7860" spellcheck="false">
                   </div>
                 </div>
                 <div class="setting-row">
@@ -349,7 +329,7 @@ export function createSettings(ctx) {
                 <div class="setting-row">
                   <div class="setting-row__text">
                     <b>Reset settings</b>
-                    <p>Restore theme, connection and model defaults. Conversations are untouched.</p>
+                    <p>Restore theme, WebLLM and model defaults. Conversations are untouched.</p>
                   </div>
                   <div class="setting-row__control">
                     <button class="btn btn--quiet btn--sm" type="button" data-reset-settings>${icon('refresh')} Reset</button>
@@ -365,26 +345,25 @@ export function createSettings(ctx) {
                   <img src="assets/img/logo-mark.svg" alt="" width="42" height="42">
                   <div>
                     <div class="motd">${escapeHtml(MOTTO)}</div>
-                    <p class="muted" style="font-size:.8rem;margin-top:4px">${APP_NAME} v${VERSION} · a static, local-first front end. No build step, no trackers.</p>
+                    <p class="muted" style="font-size:.8rem;margin-top:4px">${escapeHtml(APP_NAME)} v${escapeHtml(VERSION)} · a static, browser-local front end powered by WebLLM.</p>
                   </div>
                 </div>
                 <div class="setting-row" style="margin-top:8px">
                   <div class="setting-row__text">
-                    <b>Source &amp; issues</b>
-                    <p>Everything is plain HTML, CSS and JavaScript. Fork it, change the accent, run it offline.</p>
+                    <b>Source & issues</b>
+                    <p>Everything is plain HTML, CSS and JavaScript modules. Fork it, change the accent, run it in the browser.</p>
                   </div>
                   <div class="setting-row__control">
                     <a class="btn btn--quiet btn--sm" href="https://github.com/404henryyynotfound/sage-ai" target="_blank" rel="noopener">${icon('github')} GitHub</a>
-                    <a class="btn btn--quiet btn--sm" href="https://ollama.com" target="_blank" rel="noopener">Ollama ${icon('external')}</a>
                   </div>
                 </div>
                 <div class="setting-row">
                   <div class="setting-row__text">
                     <b>Privacy, plainly</b>
-                    <p>Messages are sent only to the endpoint above. Accounts, quotas and chats live in localStorage; studio media lives in IndexedDB. Clearing browser data erases them.</p>
+                    <p>Accounts, quotas and chats live in localStorage; studio media lives in IndexedDB; model weights live in browser storage. Clearing browser data erases them.</p>
                   </div>
                   <div class="setting-row__control">
-                    <span class="chip chip--sage">${icon('shield')} Local-first</span>
+                    <span class="chip chip--sage">${icon('shield')} Browser-local</span>
                   </div>
                 </div>
               </div>
@@ -433,9 +412,9 @@ export function createSettings(ctx) {
           <button class="btn btn--primary btn--sm" type="button" data-signup>${icon('user')} Create free account</button>
           <button class="btn btn--quiet btn--sm" type="button" data-signin>Sign in</button>
         </div>
-        <p class="field__hint" style="margin-top:10px">No email is ever sent. Nothing leaves this browser. We mean it literally: there is no server to send it to.</p>`;
-      $('[data-signup]', host).addEventListener('click', () => ctx.openAuth('signup'));
-      $('[data-signin]', host).addEventListener('click', () => ctx.openAuth('signin'));
+        <p class="field__hint" style="margin-top:10px">No email is ever sent. Nothing leaves this browser.</p>`;
+      $('[data-signup]', host)?.addEventListener('click', () => ctx.openAuth('signup'));
+      $('[data-signin]', host)?.addEventListener('click', () => ctx.openAuth('signin'));
       return;
     }
 
@@ -489,7 +468,7 @@ export function createSettings(ctx) {
         <button class="btn btn--danger btn--sm" type="button" data-delete-account>${icon('trash')} Delete account</button>
       </div>`;
 
-    $('[data-signout]', host).addEventListener('click', async () => {
+    $('[data-signout]', host)?.addEventListener('click', async () => {
       const ok = await confirmDialog({
         title: 'Sign out?',
         body: 'Your conversations stay on this device. You can sign back in any time.',
@@ -500,13 +479,13 @@ export function createSettings(ctx) {
       render();
     });
 
-    $('[data-save-profile]', host).addEventListener('click', () => {
+    $('[data-save-profile]', host)?.addEventListener('click', () => {
       try {
-        const user = updateProfile({
-          name: $('[data-account-name]', host).value,
-          email: $('[data-account-email]', host).value
+        const updated = updateProfile({
+          name: $('[data-account-name]', host)?.value,
+          email: $('[data-account-email]', host)?.value
         });
-        ctx.onAccountChanged(user);
+        ctx.onAccountChanged(updated);
         toast('Details saved');
         paintAccount();
       } catch (err) {
@@ -514,8 +493,8 @@ export function createSettings(ctx) {
       }
     });
 
-    $('[data-change-password]', host).addEventListener('click', openPasswordDialog);
-    $('[data-delete-account]', host).addEventListener('click', openDeleteDialog);
+    $('[data-change-password]', host)?.addEventListener('click', openPasswordDialog);
+    $('[data-delete-account]', host)?.addEventListener('click', openDeleteDialog);
   }
 
   function openPasswordDialog() {
@@ -537,12 +516,12 @@ export function createSettings(ctx) {
       </div>`;
     const close = mountDialog(node);
     const error = $('[data-error]', node);
-    const showError = (msg) => { error.hidden = false; error.textContent = msg; };
+    const showError = (msg) => { if (error) { error.hidden = false; error.textContent = msg; } };
     $$('[data-close-dialog]', node).forEach((b) => b.addEventListener('click', close));
-    $('[data-save]', node).addEventListener('click', async () => {
-      const current = $('[data-current]', node).value;
-      const next = $('[data-next]', node).value;
-      const confirm = $('[data-confirm]', node).value;
+    $('[data-save]', node)?.addEventListener('click', async () => {
+      const current = $('[data-current]', node)?.value || '';
+      const next = $('[data-next]', node)?.value || '';
+      const confirm = $('[data-confirm]', node)?.value || '';
       if (next !== confirm) { showError('The new passwords do not match.'); return; }
       try {
         await changePassword(current, next);
@@ -572,22 +551,24 @@ export function createSettings(ctx) {
     const close = mountDialog(node);
     const error = $('[data-error]', node);
     $$('[data-close-dialog]', node).forEach((b) => b.addEventListener('click', close));
-    $('[data-delete]', node).addEventListener('click', async () => {
+    $('[data-delete]', node)?.addEventListener('click', async () => {
       try {
-        await deleteAccount($('[data-password]', node).value);
+        await deleteAccount($('[data-password]', node)?.value || '');
         close();
         ctx.onAccountChanged(null);
         toast('Account deleted');
         render();
       } catch (err) {
-        error.hidden = false;
-        error.textContent = err.message;
+        if (error) {
+          error.hidden = false;
+          error.textContent = err.message;
+        }
       }
     });
   }
 
   function paintUsage() {
-    // Usage is painted as part of the account card; nothing else to sync yet.
+    // Usage is rendered inside the account card.
   }
 
   /* ---------- appearance ------------------------------------------------ */
@@ -602,224 +583,272 @@ export function createSettings(ctx) {
       btn.classList.toggle('is-active', btn.dataset.accent === settings.accent);
     });
     const fontVal = $('[data-font-val]', root);
-    if (fontVal) fontVal.textContent = `${Math.round(settings.fontScale * 100)}%`;
+    if (fontVal) fontVal.textContent = `${Math.round((settings.fontScale ?? 1) * 100)}%`;
   }
 
-  /* ---------- connection ------------------------------------------------ */
+  /* ---------- WebLLM connection ----------------------------------------- */
 
   function paintConnection() {
     if (!root) return;
-    const conn = ctx.getConnection();
+    const conn = ctx.getConnection?.() || {};
+    const settings = s();
+    const activeModelId = settings.webllmModel || DEFAULT_WEBLLM_MODEL;
+
     const result = $('[data-test-result]', root);
     if (result) {
-      if (conn?.checking) {
-        result.innerHTML = `${icon('clock')} Checking ${escapeHtml(s().endpoint)}…`;
-      } else if (conn?.online) {
-        result.innerHTML = `${icon('check')} Connected · ${conn.models?.length || 0} model${conn.models?.length === 1 ? '' : 's'} · ${conn.latency || 0} ms`;
+      if (conn.checking) {
+        result.innerHTML = `${icon('clock')} Checking WebGPU for ${escapeHtml(activeModelId)}…`;
+        result.style.color = 'var(--muted)';
+      } else if (conn.online) {
+        result.innerHTML = `${icon('check')} WebGPU ready · ${escapeHtml(conn.adapterLabel || 'GPU adapter')} · ${conn.models?.length || 0} catalog models · ${conn.latency || 0} ms`;
         result.style.color = 'var(--sage-strong)';
       } else {
-        result.innerHTML = `${icon('alert')} ${escapeHtml(conn?.error?.message || 'Not connected')}`;
+        result.innerHTML = `${icon('alert')} ${escapeHtml(conn.error?.message || 'WebGPU unavailable — demo fallback active')}`;
         result.style.color = 'var(--muted)';
       }
     }
+
     const line = $('[data-installed-line]', root);
+    if (line) {
+      line.textContent = conn.online
+        ? `WebGPU active (${conn.adapterLabel || 'Browser GPU'}). Default MLC model: ${activeModelId}.`
+        : 'WebGPU not detected in this browser; replies use the built-in rehearsal mode when enabled.';
+    }
+
     const chips = $('[data-installed-chips]', root);
-    if (line && chips) {
-      if (conn?.online && conn.models?.length) {
-        line.textContent = `${conn.models.length} model${conn.models.length === 1 ? '' : 's'} ready to use.`;
-        chips.innerHTML = conn.models.map((m) => `<span class="chip chip--sage">${icon('cpu')} ${escapeHtml(m.name)}${m.size ? ` · ${formatSize(m.size)}` : ''}</span>`).join('');
-      } else if (conn?.online) {
-        line.textContent = 'Connected, but no models are installed yet. Pull one below or from the Models page.';
-        chips.innerHTML = '';
-      } else {
-        line.textContent = 'Ollama is not reachable right now. Demo mode keeps the app usable until it is.';
-        chips.innerHTML = '';
-      }
+    if (chips) {
+      const ids = (conn.models && conn.models.length)
+        ? conn.models.slice(0, 8)
+        : MODELS.map((m) => m.webllmModel).filter(Boolean);
+      chips.innerHTML = ids.map((id) => `<span class="chip${id === activeModelId ? ' chip--sage' : ''}">${escapeHtml(id)}</span>`).join('');
     }
   }
 
-  /* ---------- wiring ---------------------------------------------------- */
+  /* ---------- controls & wiring ----------------------------------------- */
+
+  function syncControls() {
+    if (!root) return;
+    const settings = s();
+    const webllmInput = $('[data-webllm-model]', root);
+    if (webllmInput && document.activeElement !== webllmInput) {
+      webllmInput.value = settings.webllmModel || DEFAULT_WEBLLM_MODEL;
+    }
+    const demoBox = $('[data-demo-fallback]', root);
+    if (demoBox) demoBox.checked = settings.demoFallback !== false;
+
+    const motionBox = $('[data-reduce-motion]', root);
+    if (motionBox) motionBox.checked = Boolean(settings.reduceMotion);
+
+    const fontScale = $('[data-font-scale]', root);
+    if (fontScale) fontScale.value = String(settings.fontScale ?? 1);
+
+    const defModel = $('[data-default-model]', root);
+    if (defModel) defModel.value = settings.defaultModel || 'sage-oak-1';
+
+    const tempInput = $('[data-temperature]', root);
+    if (tempInput) tempInput.value = String(settings.temperature ?? 0.7);
+    const tempVal = $('[data-temp-val]', root);
+    if (tempVal) tempVal.textContent = Number(settings.temperature ?? 0.7).toFixed(2);
+
+    const maxTok = $('[data-max-tokens]', root);
+    if (maxTok) maxTok.value = String(settings.maxTokens ?? 2048);
+
+    $$('[data-speed-val]', root).forEach((btn) => {
+      btn.setAttribute('aria-selected', String(btn.dataset.speedVal === (settings.streamSpeed || 'natural')));
+    });
+
+    const sysPrompt = $('[data-system-prompt]', root);
+    if (sysPrompt && document.activeElement !== sysPrompt) {
+      sysPrompt.value = settings.systemPrompt || '';
+    }
+
+    const defStyle = $('[data-default-style]', root);
+    if (defStyle) defStyle.value = settings.defaultStyle || 'meadow';
+
+    const defSize = $('[data-default-size]', root);
+    if (defSize) defSize.value = settings.imageSize || 'square';
+  }
 
   function wire() {
-    // nav
-    $$('.settings-nav a', root).forEach((a) => {
-      a.addEventListener('click', (e) => {
-        const target = $(a.getAttribute('href'), root);
-        if (!target) return;
-        e.preventDefault();
-        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        $$('.settings-nav a', root).forEach((n) => n.classList.toggle('is-active', n === a));
+    if (!root) return;
+
+    $$('.settings-nav a[href^="#"]', root).forEach((link) => {
+      link.addEventListener('click', (e) => {
+        const href = link.getAttribute('href') || '';
+        const target = href.startsWith('#') ? $(href, root) : null;
+        if (target) {
+          e.preventDefault();
+          $$('.settings-nav a', root).forEach((a) => a.classList.remove('is-active'));
+          link.classList.add('is-active');
+          target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
       });
     });
 
-    // appearance
     $$('[data-theme-mode]', root).forEach((btn) => {
       btn.addEventListener('click', () => {
         ctx.updateSettings({ theme: btn.dataset.themeMode });
         paintTheme();
       });
     });
+
     $$('[data-accent]', root).forEach((btn) => {
       btn.addEventListener('click', () => {
         ctx.updateSettings({ accent: btn.dataset.accent });
         paintTheme();
       });
     });
+
     $('[data-font-scale]', root)?.addEventListener('input', (e) => {
-      const val = clamp(Number(e.target.value), 0.9, 1.15);
-      $('[data-font-val]', root).textContent = `${Math.round(val * 100)}%`;
+      const val = clamp(parseFloat(e.target.value) || 1, 0.9, 1.15);
+      const label = $('[data-font-val]', root);
+      if (label) label.textContent = `${Math.round(val * 100)}%`;
       ctx.updateSettings({ fontScale: val }, { silent: true });
     });
+
     $('[data-reduce-motion]', root)?.addEventListener('change', (e) => {
       ctx.updateSettings({ reduceMotion: e.target.checked });
     });
 
-    // connection
-    $('[data-save-endpoint]', root)?.addEventListener('click', async () => {
-      const endpoint = $('[data-endpoint]', root).value.trim();
-      const apiKey = $('[data-api-key]', root).value.trim();
-      ctx.updateSettings({ endpoint, apiKey }, { silent: true });
-      await ctx.checkConnection({ announce: true });
-      syncControls();
+    const saveWebllm = async () => {
+      const input = $('[data-webllm-model]', root);
+      const nextModel = (input?.value || '').trim() || DEFAULT_WEBLLM_MODEL;
+      ctx.updateSettings({ webllmModel: nextModel });
+      await ctx.checkConnection?.({ announce: true });
       paintConnection();
+    };
+
+    $('[data-save-webllm]', root)?.addEventListener('click', saveWebllm);
+    $('[data-webllm-model]', root)?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        saveWebllm();
+      }
     });
-    $('[data-api-key]', root)?.addEventListener('change', (e) => {
-      ctx.updateSettings({ apiKey: e.target.value.trim() }, { silent: true });
-    });
+
     $('[data-demo-fallback]', root)?.addEventListener('change', (e) => {
       ctx.updateSettings({ demoFallback: e.target.checked });
-      toast(e.target.checked ? 'Demo fallback on' : 'Demo fallback off');
-    });
-    $$('[data-copy]', root).forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const ok = await copyText(btn.dataset.copy);
-        if (ok) {
-          const old = btn.innerHTML;
-          btn.innerHTML = `${icon('check')} Copied`;
-          setTimeout(() => { btn.innerHTML = old; }, 1400);
-        }
-      });
     });
 
-    // conversation
     $('[data-default-model]', root)?.addEventListener('change', (e) => {
-      ctx.setDefaultModel(e.target.value);
-      toast('Default model updated');
+      ctx.setDefaultModel?.(e.target.value);
+      ctx.updateSettings({ defaultModel: e.target.value });
     });
+
     $('[data-temperature]', root)?.addEventListener('input', (e) => {
-      const val = Number(e.target.value);
-      $('[data-temp-val]', root).textContent = val.toFixed(2);
+      const val = clamp(parseFloat(e.target.value) || 0.7, 0, 1.2);
+      const label = $('[data-temp-val]', root);
+      if (label) label.textContent = val.toFixed(2);
       ctx.updateSettings({ temperature: val }, { silent: true });
     });
-    $('[data-num-ctx]', root)?.addEventListener('change', (e) => {
-      ctx.updateSettings({ numCtx: Number(e.target.value) }, { silent: true });
-    });
-    $$('[data-speed-val]', root).forEach((btn) => {
-      btn.addEventListener('click', () => {
-        ctx.updateSettings({ streamSpeed: btn.dataset.speedVal }, { silent: true });
-        $$('[data-speed-val]', root).forEach((b) => b.setAttribute('aria-selected', String(b === btn)));
-      });
-    });
-    $('[data-system-prompt]', root)?.addEventListener('change', (e) => {
-      ctx.updateSettings({ systemPrompt: e.target.value.trim() }, { silent: true });
-      toast('Instructions saved');
+
+    $('[data-max-tokens]', root)?.addEventListener('change', (e) => {
+      ctx.updateSettings({ maxTokens: parseInt(e.target.value, 10) || 2048 });
     });
 
-    // studio
+    $$('[data-speed-val]', root).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const speed = btn.dataset.speedVal;
+        ctx.updateSettings({ streamSpeed: speed });
+        $$('[data-speed-val]', root).forEach((b) => {
+          b.setAttribute('aria-selected', String(b.dataset.speedVal === speed));
+        });
+      });
+    });
+
+    $('[data-system-prompt]', root)?.addEventListener('change', (e) => {
+      ctx.updateSettings({ systemPrompt: e.target.value });
+    });
+
     $('[data-default-style]', root)?.addEventListener('change', (e) => {
       ctx.updateSettings({ defaultStyle: e.target.value });
     });
+
     $('[data-default-size]', root)?.addEventListener('change', (e) => {
       ctx.updateSettings({ imageSize: e.target.value });
     });
-    $('[data-sd-endpoint]', root)?.addEventListener('change', (e) => {
-      ctx.updateSettings({ sdEndpoint: e.target.value.trim() }, { silent: true });
-      toast(e.target.value.trim() ? 'External endpoint saved — Studio will try it first' : 'External endpoint cleared');
-    });
+
     $('[data-clear-gallery]', root)?.addEventListener('click', async () => {
       const ok = await confirmDialog({
-        title: 'Clear the studio?',
-        body: 'Every generated image and motion loop for this account will be deleted from this device.',
-        confirm: 'Clear gallery'
+        title: 'Clear studio gallery?',
+        body: 'Removes all saved images and motion studies from IndexedDB on this device.',
+        confirm: 'Clear gallery',
+        danger: true
       });
       if (!ok) return;
-      await clearMedia(ctx.getUser()?.id || 'guest');
-      ctx.studio?.refresh();
-      toast('Gallery cleared');
+      await clearMedia?.();
+      toast('Studio gallery cleared');
     });
 
-    // data
     $('[data-export]', root)?.addEventListener('click', () => {
-      const payload = JSON.stringify(exportData(), null, 2);
-      downloadBlob(new Blob([payload], { type: 'application/json' }), `sageai-export-${new Date().toISOString().slice(0, 10)}.json`);
-      toast('Export downloading');
+      try {
+        const payload = exportData?.();
+        const json = typeof payload === 'string' ? payload : JSON.stringify(payload, null, 2);
+        downloadBlob(new Blob([json], { type: 'application/json' }), `sageai-backup-${Date.now()}.json`);
+        toast('Backup exported', 'ok');
+      } catch (err) {
+        toast(err?.message || 'Could not export backup', 'error');
+      }
     });
+
     const importInput = $('[data-import-input]', root);
     $('[data-import]', root)?.addEventListener('click', () => importInput?.click());
     importInput?.addEventListener('change', async (e) => {
       const file = e.target.files?.[0];
+      e.target.value = '';
       if (!file) return;
       try {
-        const data = JSON.parse(await file.text());
-        const count = importChats(data);
-        toast(count ? `Imported ${count} conversation${count === 1 ? '' : 's'}` : 'Nothing new to import');
-        ctx.reloadChats();
-      } catch (_) {
-        toast('That file is not a SageAI export', 'error');
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        importChats?.(parsed);
+        ctx.reloadChats?.();
+        toast('Conversations imported', 'ok');
+      } catch (err) {
+        toast(err?.message || 'Invalid backup file', 'error');
       }
-      e.target.value = '';
     });
+
     $('[data-clear-chats]', root)?.addEventListener('click', async () => {
       const ok = await confirmDialog({
         title: 'Delete all conversations?',
-        body: 'This erases every conversation for the current account on this device. It cannot be undone.',
+        body: 'This removes every conversation stored for this account on this device.',
         confirm: 'Delete all',
         danger: true
       });
       if (!ok) return;
-      deleteAllChats();
-      ctx.reloadChats();
-      toast('Conversations deleted');
+      deleteAllChats?.();
+      ctx.reloadChats?.();
+      toast('All conversations deleted');
     });
+
     $('[data-reset-settings]', root)?.addEventListener('click', async () => {
       const ok = await confirmDialog({
         title: 'Reset settings?',
-        body: 'Theme, connection, model and studio defaults return to their original values. Conversations stay.',
-        confirm: 'Reset settings'
+        body: 'Restores theme, WebLLM and model defaults. Your conversations stay intact.',
+        confirm: 'Reset'
       });
       if (!ok) return;
-      resetSettings();
-      ctx.reloadSettings();
-      render();
+      const defaults = resetSettings?.() || {};
+      ctx.reloadSettings?.();
+      if (Object.keys(defaults).length) ctx.updateSettings(defaults, { silent: true });
+      syncControls();
+      paintTheme();
+      paintConnection();
       toast('Settings reset');
     });
+
+    $$('[data-copy]', root).forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const text = btn.getAttribute('data-copy') || '';
+        const ok = await copyText(text);
+        toast(ok ? 'Copied command' : 'Could not copy');
+      });
+    });
+
+    clearTimeout(connTimer);
+    connTimer = window.setTimeout(() => paintConnection(), 120);
   }
 
-  function syncControls() {
-    if (!root) return;
-    const settings = s();
-    const ep = $('[data-endpoint]', root);
-    if (ep && document.activeElement !== ep) ep.value = settings.endpoint;
-    const temp = $('[data-temperature]', root);
-    if (temp) temp.value = String(settings.temperature);
-    const font = $('[data-font-scale]', root);
-    if (font) font.value = String(settings.fontScale);
-    paintTheme();
-    paintConnection();
-  }
-
-  const api = {
-    mount,
-    refresh,
-    get mounted() { return mounted; }
-  };
-
+  const api = { mount, refresh };
   return api;
-}
-
-function formatSize(bytes) {
-  if (!bytes) return '';
-  const units = ['B', 'KB', 'MB', 'GB'];
-  const i = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
-  return `${(bytes / 1024 ** i).toFixed(i ? 1 : 0)} ${units[i]}`;
 }

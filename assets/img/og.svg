@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1200" y2="630" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0C100E"/>
+      <stop offset="1" stop-color="#131A15"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(930 130) rotate(120) scale(560)">
+      <stop stop-color="#5E8C61" stop-opacity=".45"/>
+      <stop offset="1" stop-color="#5E8C61" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="leaf" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#A8D2AB"/>
+      <stop offset="1" stop-color="#4D7C53"/>
+    </linearGradient>
+    <linearGradient id="rule" x1="0" y1="0" x2="1" y2="0">
+      <stop stop-color="#6EA875"/>
+      <stop offset="1" stop-color="#6EA875" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <rect width="1200" height="630" fill="url(#glow)"/>
+  <g opacity=".35" stroke="#7FB886" stroke-width="1">
+    <path d="M0 470h1200M0 530h1200M0 590h1200" opacity=".25"/>
+  </g>
+  <g transform="translate(96 82)">
+    <path d="M31.5 55V28" stroke="url(#leaf)" stroke-width="4.4" stroke-linecap="round"/>
+    <path d="M31.6 38.4c0-9.8 6.7-17.6 16.7-20 0 10.8-6.7 18.7-16.7 20Z" fill="url(#leaf)"/>
+    <path d="M31.4 47.6c0-7.8-5.4-14.1-13.3-16.1 0 8.8 5.4 15.1 13.3 16.1Z" fill="url(#leaf)" opacity=".7"/>
+    <circle cx="48.2" cy="12.6" r="3" fill="#A8D2AB"/>
+    <text x="82" y="42" fill="#EDF1EC" font-family="Helvetica, Arial, sans-serif" font-size="40" font-weight="700" letter-spacing="-1">Sage<tspan fill="#8FBF94" font-weight="400">AI</tspan></text>
+  </g>
+  <text x="96" y="292" fill="#EDF1EC" font-family="Georgia, 'Times New Roman', serif" font-size="88" letter-spacing="-2.2">All you need</text>
+  <text x="96" y="386" fill="#9CCB9F" font-family="Georgia, 'Times New Roman', serif" font-size="88" font-style="italic" letter-spacing="-2.2">is a what if.</text>
+  <text x="98" y="456" fill="#9AA79D" font-family="Helvetica, Arial, sans-serif" font-size="26">Local-first AI on Ollama · chat, code, images, motion</text>
+  <rect x="96" y="512" width="230" height="2" fill="url(#rule)"/>
+  <text x="96" y="556" fill="#6F7F72" font-family="Helvetica, Arial, sans-serif" font-size="22" letter-spacing="4">SAGE-AI.SURGE.SH</text>
+  <g transform="translate(840 300)" opacity=".9">
+    <circle cx="150" cy="150" r="148" stroke="#2C3A30" stroke-width="1.5"/>
+    <circle cx="150" cy="150" r="108" stroke="#2C3A30" stroke-width="1.5"/>
+    <circle cx="150" cy="150" r="68" stroke="#3A4A3E" stroke-width="1.5"/>
+    <path d="M150 22v256M22 150h256" stroke="#25302A" stroke-width="1.5"/>
+    <circle cx="150" cy="150" r="9" fill="#8FBF94"/>
+    <circle cx="258" cy="150" r="5" fill="#6EA875"/>
+    <circle cx="150" cy="42" r="4" fill="#A8D2AB"/>
+    <circle cx="42" cy="150" r="3.5" fill="#5E8C61"/>
+  </g>
+</svg>

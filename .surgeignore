@@ -1,0 +1,7 @@
+# Surge publishing
+# Everything here is already static; keep the upload small and clean.
+test/
+node_modules/
+.git/
+.DS_Store
+*.log

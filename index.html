@@ -100,7 +100,8 @@
           <svg class="theme-toggle__sun" aria-hidden="true"><use href="#i-sun"></use></svg>
           <svg class="theme-toggle__moon" aria-hidden="true"><use href="#i-moon"></use></svg>
         </button>
-        <a class="btn btn--primary btn--sm nav-cta" href="app.html">Open Sage <svg aria-hidden="true"><use href="#i-arrow"></use></svg></a>
+        <a class="btn btn--quiet btn--sm" href="https://sage-ai.surge.sh/auth.html" data-signin data-auth-link="signin">Sign in</a>
+        <a class="btn btn--primary btn--sm nav-cta" href="https://sage-ai.surge.sh/auth.html?mode=signup" data-signup data-auth-link="signup">Create account <svg aria-hidden="true"><use href="#i-arrow"></use></svg></a>
       </nav>
     </div>
   </header>
@@ -436,6 +437,35 @@ const reply = await engine.chat.completions.create({
         </div>
       </div>
     </section>
+
+    <!-- ================= PRICING & AUTH CTA ================= -->
+    <section class="section section--pricing" id="pricing" aria-labelledby="pricing-title">
+      <div class="wrap">
+        <div class="section-head section-head--center">
+          <p class="eyebrow"><span class="eyebrow__dot"></span> Simple & open</p>
+          <h2 id="pricing-title">Free where it counts.</h2>
+          <p>Unlimited conversation and code on your device, with an optional account for studio capacity.</p>
+        </div>
+        <div class="hero__actions" style="justify-content:center;margin-top:20px">
+          <a class="btn btn--quiet" href="https://sage-ai.surge.sh/auth.html" data-signin data-auth-link="signin">Sign in</a>
+          <a class="btn btn--primary" href="https://sage-ai.surge.sh/auth.html?mode=signup" data-signup data-auth-link="signup">Create account <svg aria-hidden="true"><use href="#i-arrow"></use></svg></a>
+        </div>
+      </div>
+    </section>
   </main>
+
+  <script>
+    (function () {
+      const AUTH_BASE = "https://sage-ai.surge.sh/auth.html";
+      document.addEventListener("click", (event) => {
+        const authEl = event.target.closest("[data-auth-link], [data-signin], [data-signup]");
+        if (!authEl) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const isSignup = authEl.dataset.authLink === "signup" || authEl.hasAttribute("data-signup");
+        window.location.assign(isSignup ? `${AUTH_BASE}?mode=signup` : AUTH_BASE);
+      });
+    })();
+  </script>
 </body>
 </html>

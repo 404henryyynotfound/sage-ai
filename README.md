@@ -4,7 +4,7 @@
 
 A small, calm, local-first AI workspace. SageAI is a static front end for [Ollama](https://ollama.com): you run the models on your own machine, and the browser talks to them directly. No build step, no backend, no analytics.
 
-Live at **[sage-ai.surge.sh](https://sage-ai.surge.sh)**.
+Live at **[sage-ai.surge.sh](https://sage-ai.surge.sh)** — mirrored on [GitHub Pages](https://404henryyynotfound.github.io/sage-ai/).
 
 ---
 

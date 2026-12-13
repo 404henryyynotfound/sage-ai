@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#f5f7f4" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0d100e" media="(prefers-color-scheme: dark)">
   <title>SageAI — Sign in or create an account</title>
-  <meta name="description" content="Sign in to SageAI or create an account for higher Studio capacity while keeping chat and code local in your browser.">
+  <meta name="description" content="Sign in to SageAI or create an account while keeping chat and code local in your browser.">
   <link rel="icon" href="assets/img/logo-mark.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="assets/css/base.css">
@@ -400,7 +400,7 @@
         <span>Browser-local WebLLM & Studio</span>
       </div>
       <h1 id="auth-heading">Your workspace,<br><em>calm and close.</em></h1>
-      <p>Chat and code run locally on your device with no message caps. Sign in or create an account to sync your profile preferences and Studio quota across sessions.</p>
+      <p>Chat and code run locally on your device with no message caps. Sign in or create an account to save your profile preferences and Studio quota across sessions.</p>
 
       <ul class="auth-perks">
         <li><span class="check">✓</span><span>Unlimited local chat and code in your browser via WebGPU.</span></li>
@@ -510,11 +510,7 @@
       });
 
       const params = new URLSearchParams(window.location.search);
-      if (params.get('mode') === 'signup') {
-        setMode('signup');
-      } else {
-        setMode('signin');
-      }
+      setMode(params.get('mode') === 'signup' ? 'signup' : 'signin');
       syncThemeLabel();
 
       form.addEventListener('submit', (e) => {
@@ -537,7 +533,11 @@
           return;
         }
 
-        const fallbackName = email.split('@')[0].replace(/[._-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+        const fallbackName = email
+          .split('@')[0]
+          .replace(/[._-]+/g, ' ')
+          .replace(/\b\w/g, (c) => c.toUpperCase());
+
         const userRecord = {
           name: mode === 'signup' && displayName ? displayName : fallbackName || 'Sage Member',
           email,
@@ -561,7 +561,7 @@
 
         window.setTimeout(() => {
           window.location.assign('app.html');
-        }, 450);
+        }, 400);
       });
     })();
   </script>

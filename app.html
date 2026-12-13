@@ -17,6 +17,89 @@
   <link rel="stylesheet" href="assets/css/base.css">
   <link rel="stylesheet" href="assets/css/app.css">
 
+  <style>
+    .sage-fallback-panel {
+      display: grid;
+      gap: 20px;
+      padding: 24px;
+      max-width: 980px;
+      margin: 0 auto;
+    }
+    .sage-fallback-head h2 {
+      margin: 0 0 6px;
+      font-size: 1.5rem;
+      letter-spacing: -0.02em;
+    }
+    .sage-fallback-head p {
+      margin: 0;
+      opacity: 0.78;
+    }
+    .sage-fallback-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+    }
+    .sage-fallback-card {
+      border: 1px solid currentColor;
+      border-color: color-mix(in srgb, currentColor 16%, transparent);
+      border-radius: 16px;
+      padding: 16px;
+      background: color-mix(in srgb, currentColor 3%, transparent);
+      display: grid;
+      gap: 8px;
+    }
+    .sage-fallback-card h3 {
+      margin: 0;
+      font-size: 1.05rem;
+    }
+    .sage-fallback-card p {
+      margin: 0;
+      font-size: 0.9rem;
+      opacity: 0.82;
+    }
+    .sage-model-menu {
+      position: fixed;
+      z-index: 60;
+      width: min(320px, calc(100vw - 24px));
+      border-radius: 16px;
+      border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+      background: var(--bg-elevated, var(--surface, #161b18));
+      color: inherit;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.28);
+      padding: 8px;
+      display: grid;
+      gap: 4px;
+    }
+    html[data-theme="light"] .sage-model-menu {
+      background: #ffffff;
+      color: #141916;
+    }
+    .sage-model-option {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      text-align: left;
+      padding: 10px 12px;
+      border-radius: 11px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font: inherit;
+    }
+    .sage-model-option:hover,
+    .sage-model-option.is-selected {
+      background: color-mix(in srgb, currentColor 9%, transparent);
+    }
+    .sage-model-option small {
+      display: block;
+      opacity: 0.7;
+      font-size: 0.78rem;
+    }
+  </style>
+
   <script>
     (function () {
       try {
@@ -303,17 +386,56 @@
 
         <!-- Studio view -->
         <section class="view" data-view="studio" hidden>
-          <div class="page" id="studio-root" data-studio-root></div>
+          <div class="page" id="studio-root" data-studio-root>
+            <div class="sage-fallback-panel">
+              <div class="sage-fallback-head">
+                <h2>Sage Studio</h2>
+                <p>Seeded visual experiments and motion loops running right in your browser.</p>
+              </div>
+              <div class="sage-fallback-grid">
+                <div class="sage-fallback-card">
+                  <h3>Sage Seed 1</h3>
+                  <p>Deterministic generative canvas studies with repeatable seeds and instant export.</p>
+                </div>
+                <div class="sage-fallback-card">
+                  <h3>Sage Seed 1V</h3>
+                  <p>Short motion loops rendered locally with WebM export support.</p>
+                </div>
+              </div>
+            </div>
+          </div>
         </section>
 
         <!-- Models view -->
         <section class="view" data-view="models" hidden>
-          <div class="page" id="models-root" data-models-root></div>
+          <div class="page" id="models-root" data-models-root>
+            <div class="sage-fallback-panel">
+              <div class="sage-fallback-head">
+                <h2>Sage Grove Models</h2>
+                <p>Select a browser-local model for chat, structured planning, code, or analysis.</p>
+              </div>
+              <div class="sage-fallback-grid" data-fallback-model-cards></div>
+            </div>
+          </div>
         </section>
 
         <!-- Settings view -->
         <section class="view" data-view="settings" hidden>
-          <div class="page page--narrow" id="settings-root" data-settings-root></div>
+          <div class="page page--narrow" id="settings-root" data-settings-root>
+            <div class="sage-fallback-panel">
+              <div class="sage-fallback-head">
+                <h2>Workspace Settings</h2>
+                <p>Appearance, theme persistence, and browser storage controls.</p>
+              </div>
+              <div class="sage-fallback-card">
+                <h3>Appearance & Theme</h3>
+                <p>Switch between light and dark mode; preferences save automatically in <code>localStorage</code>.</p>
+                <div>
+                  <button class="btn btn--quiet btn--sm" type="button" data-theme-toggle>Toggle Light / Dark</button>
+                </div>
+              </div>
+            </div>
+          </div>
         </section>
 
       </main>
@@ -322,14 +444,117 @@
 
   </div>
 
-  <!-- Forward sign-in / create-account triggers to sage-ai.surge.sh/auth.html and provide safe fallback wiring -->
+  <!-- Auth forwarding, model picker popover, and view/UI fallback handler -->
   <script>
     (function () {
       const AUTH_BASE = "https://sage-ai.surge.sh/auth.html";
+      const MODELS = [
+        { id: "sage-neo-1a", short: "Neo 1A", name: "Sage Neo 1A", desc: "Fast everyday answers & quick drafts" },
+        { id: "sage-oak-1", short: "Oak 1", name: "Sage Oak 1", desc: "Balanced reasoning for planning & writing" },
+        { id: "sage-cedar-2", short: "Cedar 2", name: "Sage Cedar 2", desc: "Nuanced synthesis, outlines & structured ideas" },
+        { id: "sage-spruce-3", short: "Spruce 3", name: "Sage Spruce 3", desc: "Patient multi-step & deep reasoning" },
+        { id: "sage-code-1", short: "Code 1", name: "Sage Code 1", desc: "Code generation, refactors & debugging" }
+      ];
 
-      function authUrl(mode) {
-        return mode === "signup" ? `${AUTH_BASE}?mode=signup` : AUTH_BASE;
+      let activeModel = MODELS.find((m) => m.id === (localStorage.getItem("sage.model") || "sage-oak-1")) || MODELS[1];
+      let modelMenuEl = null;
+
+      function syncModelLabels() {
+        document.querySelectorAll("[data-model-name]").forEach((el) => {
+          el.textContent = activeModel.short;
+        });
+        try {
+          localStorage.setItem("sage.model", activeModel.id);
+        } catch (_) {}
       }
+
+      function renderFallbackModelsGrid() {
+        const grid = document.querySelector("[data-fallback-model-cards]");
+        if (!grid || grid.children.length > 0) return;
+        MODELS.forEach((m) => {
+          const card = document.createElement("div");
+          card.className = "sage-fallback-card";
+          card.innerHTML = `
+            <h3>${m.name}</h3>
+            <p>${m.desc}</p>
+            <div>
+              <button class="btn btn--quiet btn--sm" type="button" data-pick-model="${m.id}">
+                ${activeModel.id === m.id ? "Selected" : "Use model"}
+              </button>
+            </div>
+          `;
+          grid.appendChild(card);
+        });
+      }
+
+      function closeModelMenu() {
+        if (modelMenuEl) {
+          modelMenuEl.remove();
+          modelMenuEl = null;
+        }
+      }
+
+      function openModelMenu(anchorBtn) {
+        closeModelMenu();
+        const menu = document.createElement("div");
+        menu.className = "sage-model-menu";
+        menu.setAttribute("role", "listbox");
+        menu.setAttribute("aria-label", "Choose model");
+
+        MODELS.forEach((m) => {
+          const opt = document.createElement("button");
+          opt.type = "button";
+          opt.className = "sage-model-option" + (m.id === activeModel.id ? " is-selected" : "");
+          opt.setAttribute("role", "option");
+          opt.setAttribute("aria-selected", String(m.id === activeModel.id));
+          opt.innerHTML = `
+            <div>
+              <strong>${m.name}</strong>
+              <small>${m.desc}</small>
+            </div>
+            <span>${m.id === activeModel.id ? "✓" : ""}</span>
+          `;
+          opt.addEventListener("click", () => {
+            activeModel = m;
+            syncModelLabels();
+            closeModelMenu();
+          });
+          menu.appendChild(opt);
+        });
+
+        document.body.appendChild(menu);
+        const rect = anchorBtn.getBoundingClientRect();
+        const menuRect = menu.getBoundingClientRect();
+        const left = Math.max(12, Math.min(window.innerWidth - menuRect.width - 12, rect.left));
+        const top = Math.max(12, rect.top - menuRect.height - 8);
+        menu.style.left = `${left}px`;
+        menu.style.top = `${top}px`;
+        modelMenuEl = menu;
+      }
+
+      function switchView(viewName) {
+        if (!viewName) return;
+        document.querySelectorAll("[data-view]").forEach((sec) => {
+          const isTarget = sec.getAttribute("data-view") === viewName;
+          sec.hidden = !isTarget;
+          if (isTarget && viewName === "models") {
+            renderFallbackModelsGrid();
+          }
+        });
+        document.querySelectorAll("[data-nav]").forEach((btn) => {
+          btn.classList.toggle("is-active", btn.getAttribute("data-nav") === viewName);
+        });
+        const crumbView = document.querySelector("[data-crumb-view]");
+        if (crumbView) {
+          crumbView.textContent = viewName.charAt(0).toUpperCase() + viewName.slice(1);
+        }
+        document.body.classList.remove("sidebar-open");
+        const scrim = document.querySelector("[data-scrim]");
+        if (scrim) scrim.hidden = true;
+      }
+
+      syncModelLabels();
+      renderFallbackModelsGrid();
 
       document.addEventListener("click", (event) => {
         const authEl = event.target.closest("[data-auth-link], [data-signin], [data-signup]");
@@ -337,66 +562,73 @@
           event.preventDefault();
           event.stopPropagation();
           const mode = authEl.dataset.authLink === "signup" || authEl.hasAttribute("data-signup") ? "signup" : "signin";
-          window.location.assign(authUrl(mode));
+          window.location.assign(mode === "signup" ? `${AUTH_BASE}?mode=signup` : AUTH_BASE);
           return;
         }
 
-        if (window.__sageAppHandled) return;
+        const modelBtn = event.target.closest("[data-model-picker]");
+        if (modelBtn) {
+          event.preventDefault();
+          if (modelMenuEl) {
+            closeModelMenu();
+          } else {
+            openModelMenu(modelBtn);
+          }
+          return;
+        }
 
-        const html = document.documentElement;
-        const sidebar = document.querySelector("[data-sidebar]");
-        const scrim = document.querySelector("[data-scrim]");
-        const crumbView = document.querySelector("[data-crumb-view]");
+        if (modelMenuEl && !event.target.closest(".sage-model-menu")) {
+          closeModelMenu();
+        }
+
+        const pickCardBtn = event.target.closest("[data-pick-model]");
+        if (pickCardBtn) {
+          const chosen = MODELS.find((m) => m.id === pickCardBtn.getAttribute("data-pick-model"));
+          if (chosen) {
+            activeModel = chosen;
+            syncModelLabels();
+            document.querySelectorAll("[data-pick-model]").forEach((btn) => {
+              btn.textContent = btn.getAttribute("data-pick-model") === chosen.id ? "Selected" : "Use model";
+            });
+          }
+          return;
+        }
 
         const navBtn = event.target.closest("[data-nav]");
         if (navBtn) {
-          const viewName = navBtn.getAttribute("data-nav");
-          if (!viewName) return;
-          document.querySelectorAll("[data-view]").forEach((sec) => {
-            sec.hidden = sec.getAttribute("data-view") !== viewName;
-          });
-          document.querySelectorAll("[data-nav]").forEach((btn) => {
-            btn.classList.toggle("is-active", btn.getAttribute("data-nav") === viewName);
-          });
-          if (crumbView) {
-            crumbView.textContent = viewName.charAt(0).toUpperCase() + viewName.slice(1);
-          }
-          document.body.classList.remove("sidebar-open");
-          if (scrim) scrim.hidden = true;
+          switchView(navBtn.getAttribute("data-nav"));
           return;
         }
 
         if (event.target.closest("[data-new-chat]")) {
-          document.querySelectorAll("[data-view]").forEach((sec) => {
-            sec.hidden = sec.getAttribute("data-view") !== "chat";
-          });
-          document.querySelectorAll("[data-nav]").forEach((btn) => {
-            btn.classList.toggle("is-active", btn.getAttribute("data-nav") === "chat");
-          });
-          if (crumbView) crumbView.textContent = "Chat";
+          switchView("chat");
           const input = document.querySelector("[data-composer-input]");
           if (input) input.focus();
           return;
         }
 
         if (event.target.closest("[data-sidebar-collapse]")) {
+          const sidebar = document.querySelector("[data-sidebar]");
           if (sidebar) sidebar.classList.toggle("is-collapsed");
           return;
         }
 
         if (event.target.closest("[data-sidebar-toggle]")) {
           const open = document.body.classList.toggle("sidebar-open");
+          const scrim = document.querySelector("[data-scrim]");
           if (scrim) scrim.hidden = !open;
           return;
         }
 
         if (event.target.closest("[data-scrim]")) {
           document.body.classList.remove("sidebar-open");
+          const scrim = document.querySelector("[data-scrim]");
           if (scrim) scrim.hidden = true;
           return;
         }
 
         if (event.target.closest("[data-theme-toggle]")) {
+          const html = document.documentElement;
           const next = html.getAttribute("data-theme") === "dark" ? "light" : "dark";
           html.setAttribute("data-theme", next);
           try { localStorage.setItem("sage.theme", next); } catch (_) {}
@@ -407,6 +639,10 @@
           const scrollEl = document.querySelector("[data-chat-scroll]");
           if (scrollEl) scrollEl.scrollTop = scrollEl.scrollHeight;
         }
+      });
+
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") closeModelMenu();
       });
     })();
   </script>

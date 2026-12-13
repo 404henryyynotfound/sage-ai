@@ -1,15 +1,15 @@
 /* ==========================================================================
    SageAI — conversation view.
-   Handles composer, streaming (Ollama or demo), message rendering and the
+   Handles composer, streaming (WebLLM or demo), message rendering and the
    per-conversation model / persona.
    ========================================================================== */
 
+import { CreateMLCEngine } from 'https://esm.run/@mlc-ai/web-llm';
 import {
   MODELS, MODEL_BY_ID, SUGGESTIONS, GENERATORS, QUICK_PROMPTS, LIMITS
 } from './config.js';
 import { renderMarkdown, toPlainText } from './markdown.js';
 import { streamDemo } from './demo.js';
-import { resolveModel, hasInstalled, OllamaError } from './ollama.js';
 import {
   $, $$, escapeHtml, icon, toast, copyText, uid, greeting, titleCase,
   estimateTokens, truncate, fileToDataUrl, mountDialog, prefersReducedMotion,
@@ -23,11 +23,38 @@ import { usageSnapshot, consume, canGenerate } from './quota.js';
 
 const SPEEDS = { natural: 1, brisk: 0.55, slow: 1.7 };
 
+let sharedEngine = null;
+let loadedModelId = null;
+
+async function getWebLLMEngine(modelId, onProgress) {
+  if (!navigator.gpu) {
+    throw new Error('WebGPU is not supported in this browser.');
+  }
+  if (!sharedEngine) {
+    sharedEngine = await CreateMLCEngine(modelId, {
+      initProgressCallback: (report) => {
+        if (typeof onProgress === 'function') onProgress(report);
+      },
+    });
+    loadedModelId = modelId;
+    return sharedEngine;
+  }
+  if (loadedModelId !== modelId) {
+    if (typeof onProgress === 'function') {
+      sharedEngine.setInitProgressCallback((report) => onProgress(report));
+    }
+    await sharedEngine.reload(modelId);
+    loadedModelId = modelId;
+  }
+  return sharedEngine;
+}
+
 export class ChatView {
   constructor(ctx) {
     this.ctx = ctx;
     this.chat = null;
     this.busy = false;
+    this.aborted = false;
     this.controller = null;
     this.attachments = [];
     this.pendingRender = 0;
@@ -69,7 +96,6 @@ export class ChatView {
 
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !e.altKey) {
-        // On touch keyboards Enter should insert a newline.
         if (window.matchMedia('(pointer: coarse)').matches) return;
         e.preventDefault();
         this.send();
@@ -131,8 +157,7 @@ export class ChatView {
     this.messagesEl?.addEventListener('click', (e) => {
       const action = e.target.closest('[data-msg-action]');
       const node = e.target.closest('.msg');
-      if (!node) return;
-      if (!action) return;
+      if (!node || !action) return;
       const msg = this.findMessage(node.dataset.msgId);
       if (!msg) return;
       const kind = action.dataset.msgAction;
@@ -167,6 +192,10 @@ export class ChatView {
 
   get model() {
     return MODEL_BY_ID[this.chat?.model] || MODEL_BY_ID[this.settings.defaultModel] || MODELS[1];
+  }
+
+  resolveWebLLMModelId(modelObj) {
+    return modelObj?.webllmId || modelObj?.mlcId || modelObj?.id || 'Llama-3.2-1B-Instruct-q4f32_1-MLC';
   }
 
   ensureChat(overrides = {}) {
@@ -267,9 +296,8 @@ export class ChatView {
     const user = this.user;
     const firstName = user?.name ? user.name.split(/\s+/)[0] : '';
     const model = this.model;
-    const conn = this.ctx.getConnection();
-    const offline = !conn?.online;
-    const showDemo = offline && this.settings.demoFallback !== false;
+    const hasWebGpu = typeof navigator !== 'undefined' && Boolean(navigator.gpu);
+    const showDemo = !hasWebGpu && this.settings.demoFallback !== false;
     const suggestions = SUGGESTIONS.map((s) => `
       <button class="suggestion" type="button" data-suggestion="${s.id}">
         <span class="suggestion__top"><span class="suggestion__glyph">${escapeHtml(s.glyph)}</span><b>${escapeHtml(s.title)}</b></span>
@@ -288,20 +316,20 @@ export class ChatView {
         ${showDemo ? `
         <div class="demo-banner">
           ${icon('alert')}
-          <span><b>Demo mode.</b> Ollama isn't connected yet, so answers are a local rehearsal. Connect it in Settings for the real thing.</span>
-          <button type="button" data-empty-connect>Connect</button>
+          <span><b>Demo mode.</b> WebGPU isn't available here, so answers are a local rehearsal. Use a WebGPU browser for in-browser WebLLM inference.</span>
+          <button type="button" data-empty-connect>Settings</button>
         </div>` : ''}
       </div>
       <div class="suggestion-grid">${suggestions}</div>
       <div class="empty-foot">
         <span>${icon('leaf')} No message limits</span>
         <span>${icon('lock')} Private by default</span>
-        <span>${icon('cpu')} Runs on your machine</span>
+        <span>${icon('cpu')} Runs in your browser</span>
         <span>${icon('image')} <button type="button" class="linklike" data-empty-studio>Or grow an image</button></span>
       </div>`;
   }
 
-  /* ---------- rendering ------------------------------------------------- */
+  /* ---------- rendering & streaming ------------------------------------- */
 
   renderChat() {
     if (!this.messagesEl) return;
@@ -362,627 +390,264 @@ export class ChatView {
     return node;
   }
 
+  updateMessageNode(msg) {
+    const node = this.messagesEl?.querySelector(`[data-msg-id="${msg.id}"]`);
+    if (!node) return;
+    const contentEl = node.querySelector('[data-msg-content]');
+    if (contentEl) {
+      contentEl.innerHTML = msg.content
+        ? renderMarkdown(msg.content)
+        : '<span class="msg__thinking"><i class="think-dot"></i><i class="think-dot"></i><i class="think-dot"></i></span>';
+    }
+  }
+
   errorHtml(error) {
     const detail = error.detail ? `<p style="opacity:.8;margin-top:2px">${escapeHtml(truncate(error.detail, 200))}</p>` : '';
-    const isMissing = error.code === 'missing-model';
     return `<div class="msg__error">
       ${icon('alert')}
       <div>
-        <b>${escapeHtml(error.message || 'Something went wrong.')}</b>
+        <b>${escapeHtml(error.title || 'WebLLM error')}</b>
         ${detail}
-        <div class="row gap-6" style="margin-top:8px;flex-wrap:wrap">
-          <button class="btn btn--quiet btn--sm" type="button" data-msg-action="retry">Try again</button>
-          <button class="btn btn--quiet btn--sm" type="button" data-msg-action="${isMissing ? 'models' : 'settings'}">${isMissing ? 'View models' : 'Connection settings'}</button>
-        </div>
       </div>
     </div>`;
   }
 
-  updateMessageNode(msg, { streaming = false } = {}) {
-    const node = this.messagesEl?.querySelector(`[data-msg-id="${msg.id}"]`);
-    if (!node) return;
-    const contentEl = node.querySelector('[data-msg-content]');
-    if (!contentEl) return;
-    if (msg.content) {
-      contentEl.innerHTML = renderMarkdown(msg.content) + (streaming ? '<span class="stream-caret"></span>' : '');
-    } else if (streaming) {
-      contentEl.innerHTML = '<span class="msg__thinking"><i class="think-dot"></i><i class="think-dot"></i><i class="think-dot"></i></span>';
-    }
-    if (msg.error && !node.querySelector('.msg__error')) {
-      contentEl.insertAdjacentHTML('afterend', this.errorHtml(msg.error));
-    }
-    const head = node.querySelector('.msg__head');
-    if (head && msg.demo && !head.querySelector('.msg__badge')) {
-      head.insertAdjacentHTML('beforeend', '<span class="msg__badge">Demo</span>');
-    }
-    if (head && msg.stopped && !head.textContent.includes('stopped')) {
-      head.insertAdjacentHTML('beforeend', '<span class="msg__tag">stopped</span>');
-    }
-  }
-
-  /* ---------- composer -------------------------------------------------- */
-
-  autoGrow() {
-    const el = this.inputEl;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${Math.min(190, el.scrollHeight)}px`;
-  }
-
-  updateTokenHint() {
-    if (!this.tokenHint) return;
-    const chars = this.inputEl?.value.length || 0;
-    this.tokenHint.textContent = chars > 40 ? `~${estimateTokens(this.inputEl.value)} tok` : '';
-  }
-
-  setBusy(busy) {
-    this.busy = busy;
-    this.composerEl?.classList.toggle('is-busy', busy);
-    if (this.sendBtn) {
-      this.sendBtn.setAttribute('aria-label', busy ? 'Stop generating' : 'Send message');
-      this.sendBtn.title = busy ? 'Stop (Esc)' : 'Send (⌘Enter)';
-    }
-  }
-
-  async send(textOverride) {
+  async send(overrideText = null) {
     if (this.busy) return;
-    const input = this.inputEl;
-    const text = String(textOverride ?? input?.value ?? '').trim();
-    if (!text) {
-      input?.focus();
-      return;
-    }
-
-    const model = this.model;
-    if (model?.kind === 'image' || model?.kind === 'video') {
-      this.ctx.navigate('studio', { prompt: text });
-      return;
-    }
+    const raw = overrideText != null ? String(overrideText) : (this.inputEl?.value || '');
+    const text = raw.trim();
+    if (!text && !this.attachments.length) return;
 
     const chat = this.ensureChat();
-    if (!chat.messages.length && (chat.title === 'New conversation' || !chat.title)) {
-      chat.title = titleFromPrompt(text);
+    if (!chat.title) {
+      chat.title = titleFromPrompt(text || 'New conversation');
     }
 
     const userMsg = {
-      id: uid('msg'),
+      id: uid(),
       role: 'user',
       content: text,
-      createdAt: Date.now(),
-      images: this.attachments.slice()
+      images: this.attachments.map((a) => a.dataUrl).filter(Boolean),
     };
     chat.messages.push(userMsg);
+    this.appendMessage(userMsg);
+
     this.attachments = [];
     this.renderAttachments();
-
-    if (input) {
-      input.value = '';
+    if (overrideText == null && this.inputEl) {
+      this.inputEl.value = '';
       this.autoGrow();
+      this.updateTokenHint();
     }
-    this.updateTokenHint();
-    closePopover();
-
     this.renderEmpty();
-    this.appendMessage(userMsg);
     this.updateChrome();
     saveChat(chat);
     this.ctx.onChatsChanged();
+
+    await this.generateReply(chat);
+  }
+
+  async generateReply(chat) {
+    this.busy = true;
+    this.aborted = false;
+    this.setSendState(true);
+
+    const activeModel = this.model;
+    const assistantMsg = {
+      id: uid(),
+      role: 'assistant',
+      model: activeModel?.id,
+      content: '',
+      demo: false,
+      stopped: false,
+    };
+    chat.messages.push(assistantMsg);
+    this.appendMessage(assistantMsg);
     this.scrollToBottom(true);
 
-    await this.respond(chat, model, { userMsg });
-  }
-
-  buildMessages(chat, model) {
-    const settings = this.settings;
-    const system = [model.persona, chat.systemPrompt || settings.systemPrompt]
-      .filter(Boolean).join('\n\n');
-    const history = chat.messages
-      .filter((m) => !m.error && (m.content || m.images?.length))
-      .slice(-24);
-
-    return [
-      { role: 'system', content: system },
-      ...history.map((m) => {
-        const entry = { role: m.role, content: m.content || '' };
-        if (m.role === 'user' && m.images?.length) {
-          entry.images = m.images.map((src) => String(src).split(',')[1] || src);
-        }
-        return entry;
-      })
-    ];
-  }
-
-  async respond(chat, model, { userMsg } = {}) {
-    const conn = this.ctx.getConnection();
-    const settings = this.settings;
-    const assistant = {
-      id: uid('msg'),
-      role: 'assistant',
-      content: '',
-      createdAt: Date.now(),
-      model: model.id
-    };
-
-    // Determine whether a real model is available for this conversation.
-    const tag = conn?.online ? resolveModel(model, conn.models, settings.modelOverrides) : '';
-    const installed = conn?.online && hasInstalled(model, conn.models);
-
-    chat.messages.push(assistant);
-    this.appendMessage(assistant);
-    this.setBusy(true);
-    this.controller = new AbortController();
-    this.scrollToBottom();
-
-    const finish = (patch = {}) => {
-      Object.assign(assistant, patch);
-      if (!assistant.content && !assistant.error) assistant.content = '_(No response.)_';
-      this.updateMessageNode(assistant);
-      this.setBusy(false);
-      clearInterval(this.saveTimer);
-      saveChat(chat);
-      this.ctx.onChatsChanged();
-      this.scrollToBottom();
-      this.ctx.refreshChrome?.();
-    };
+    const messages = [];
+    const sysPrompt = chat.systemPrompt || this.settings.systemPrompt;
+    if (sysPrompt) {
+      messages.push({ role: 'system', content: sysPrompt });
+    }
+    for (const m of chat.messages) {
+      if (m.id === assistantMsg.id) continue;
+      if (m.role === 'user' || m.role === 'assistant') {
+        messages.push({ role: m.role, content: m.content || '' });
+      }
+    }
 
     try {
-      if (tag && installed) {
-        try {
-          await this.streamOllama({ chat, assistant, model, tag });
-          finish({ doneReason: 'stop' });
-          return;
-        } catch (err) {
-          if (err?.name === 'AbortError') {
-            finish({ stopped: true });
-            return;
-          }
-          const recoverable = err instanceof OllamaError &&
-            ['offline', 'timeout', 'cors'].includes(err.code);
-          if (!recoverable || settings.demoFallback === false) throw err;
-          assistant.demo = true;
-          assistant.content = '';
-          this.updateMessageNode(assistant, { streaming: true });
-          this.ctx.onConnectionLost?.();
+      const engine = await getWebLLMEngine(this.resolveWebLLMModelId(activeModel), (report) => {
+        if (!assistantMsg.content && report?.text) {
+          const el = this.messagesEl?.querySelector(`[data-msg-id="${assistantMsg.id}"] [data-msg-content]`);
+          if (el) el.innerHTML = `<span style="opacity:.75;font-size:.9em">${escapeHtml(report.text)}</span>`;
+        }
+      });
+
+      const chunks = await engine.chat.completions.create({
+        messages,
+        temperature: chat.temperature ?? this.settings.temperature ?? 0.7,
+        stream: true,
+      });
+
+      for await (const chunk of chunks) {
+        if (this.aborted) {
+          assistantMsg.stopped = true;
+          break;
+        }
+        const delta = chunk.choices?.[0]?.delta?.content || '';
+        if (delta) {
+          assistantMsg.content += delta;
+          this.updateMessageNode(assistantMsg);
+          this.scrollToBottom();
         }
       }
-
-      if (conn?.online && !installed && settings.demoFallback === false) {
-        throw new OllamaError(
-          `${model.name} needs a local model that isn't installed yet.`,
-          'missing-model'
-        );
-      }
-
-      if (settings.demoFallback === false) {
-        throw new OllamaError(
-          'Ollama is not connected. Open Settings to point SageAI at your local instance.',
-          'offline'
-        );
-      }
-
-      assistant.demo = true;
-      await this.streamDemoAnswer({ chat, assistant, userMsg });
-      finish({ doneReason: 'stop' });
     } catch (err) {
-      if (err?.name === 'AbortError') {
-        finish({ stopped: true });
-        return;
-      }
-      finish({
-        demo: assistant.demo || false,
-        content: assistant.content || '',
-        error: {
-          message: err?.message || 'The model did not answer.',
-          detail: err?.detail || '',
-          code: err?.code || 'error'
+      if (!this.aborted && this.settings.demoFallback !== false && typeof streamDemo === 'function') {
+        assistantMsg.demo = true;
+        await streamDemo({
+          prompt: messages[messages.length - 1]?.content || '',
+          speed: SPEEDS[this.settings.speed] || 1,
+          onToken: (token) => {
+            if (this.aborted) return;
+            assistantMsg.content += token;
+            this.updateMessageNode(assistantMsg);
+          },
+        });
+      } else if (!this.aborted) {
+        assistantMsg.error = {
+          title: 'Could not run WebLLM',
+          detail: err?.message || String(err),
+        };
+        const node = this.messagesEl?.querySelector(`[data-msg-id="${assistantMsg.id}"] .msg__body`);
+        if (node && !node.querySelector('.msg__error')) {
+          node.insertAdjacentHTML('beforeend', this.errorHtml(assistantMsg.error));
         }
-      });
+      }
+    } finally {
+      this.busy = false;
+      this.setSendState(false);
+      this.updateMessageNode(assistantMsg);
+      saveChat(chat);
+      this.ctx.onChatsChanged();
     }
-  }
-
-  async streamOllama({ chat, assistant, model, tag }) {
-    const settings = this.settings;
-    let lastPaint = 0;
-    let paintQueued = false;
-
-    const paint = (force = false) => {
-      const now = performance.now();
-      if (!force && now - lastPaint < 55) {
-        if (!paintQueued) {
-          paintQueued = true;
-          setTimeout(() => {
-            paintQueued = false;
-            paint(true);
-          }, 60);
-        }
-        return;
-      }
-      lastPaint = now;
-      this.updateMessageNode(assistant, { streaming: true });
-      if (this.isNearBottom()) this.scrollToBottom();
-    };
-
-    this.saveTimer = setInterval(() => {
-      if (assistant.content) saveChat(chat);
-    }, 1600);
-
-    await this.ctx.ollama.chat({
-      model: tag,
-      messages: this.buildMessages(chat, model),
-      temperature: chat.temperature ?? settings.temperature,
-      numCtx: settings.numCtx,
-      signal: this.controller.signal,
-      onToken: (_token, full) => {
-        assistant.content = full;
-        paint();
-      }
-    });
-    paint(true);
-  }
-
-  async streamDemoAnswer({ chat, assistant, userMsg }) {
-    const speed = SPEEDS[this.settings.streamSpeed] || 1;
-    const history = chat.messages.filter((m) => m.id !== assistant.id);
-    this.saveTimer = setInterval(() => {
-      if (assistant.content) saveChat(chat);
-    }, 1600);
-
-    if (speed === 1) {
-      await streamDemo(userMsg?.content || '', {
-        userName: this.user?.name?.split(/\s+/)[0] || '',
-        history,
-        signal: this.controller.signal,
-        onToken: (_t, full) => {
-          assistant.content = full;
-          this.updateMessageNode(assistant, { streaming: true });
-          if (this.isNearBottom()) this.scrollToBottom();
-        }
-      });
-      return;
-    }
-
-    // Custom speed: replay the demo reply at the requested cadence.
-    const { demoReply } = await import('./demo.js');
-    const text = demoReply(userMsg?.content || '', {
-      userName: this.user?.name?.split(/\s+/)[0] || '',
-      history
-    });
-    const base = 8 * speed;
-    await new Promise((resolve, reject) => {
-      let i = 0;
-      const step = () => {
-        if (this.controller.signal.aborted) {
-          reject(new DOMException('Aborted', 'AbortError'));
-          return;
-        }
-        const size = 5 + Math.floor(Math.random() * 7);
-        i = Math.min(text.length, i + size);
-        assistant.content = text.slice(0, i);
-        this.updateMessageNode(assistant, { streaming: true });
-        if (this.isNearBottom()) this.scrollToBottom();
-        if (i >= text.length) resolve();
-        else setTimeout(step, base + Math.random() * base * 1.4);
-      };
-      setTimeout(step, 160);
-    });
   }
 
   stop() {
-    if (!this.busy) return;
-    this.controller?.abort();
+    this.aborted = true;
+    this.busy = false;
+    this.setSendState(false);
   }
 
-  regenerate(messageId) {
-    if (this.busy || !this.chat) return;
-    const idx = this.chat.messages.findIndex((m) => m.id === messageId);
-    if (idx < 0) return;
-    // Find the user turn that produced this reply (or the message itself).
-    let userIdx = idx;
-    while (userIdx >= 0 && this.chat.messages[userIdx].role !== 'user') userIdx -= 1;
-    if (userIdx < 0) return;
-
-    const userMsg = this.chat.messages[userIdx];
-    this.chat.messages = this.chat.messages.slice(0, idx);
-    saveChat(this.chat);
-    this.renderChat();
-    this.respond(this.chat, this.model, { userMsg });
+  setSendState(isBusy) {
+    if (!this.sendBtn) return;
+    this.sendBtn.setAttribute('aria-label', isBusy ? 'Stop generating' : 'Send message');
+    this.sendBtn.title = isBusy ? 'Stop' : 'Send';
   }
 
-  editMessage(messageId) {
-    if (this.busy || !this.chat) return;
-    const idx = this.chat.messages.findIndex((m) => m.id === messageId);
-    if (idx < 0) return;
-    const msg = this.chat.messages[idx];
-    this.chat.messages = this.chat.messages.slice(0, idx);
-    saveChat(this.chat);
-    this.renderChat();
-    if (this.inputEl) {
-      this.inputEl.value = msg.content;
-      this.attachments = (msg.images || []).slice();
-      this.renderAttachments();
-      this.autoGrow();
-      this.updateTokenHint();
-      this.inputEl.focus();
-      this.inputEl.setSelectionRange(msg.content.length, msg.content.length);
-    }
-    this.ctx.onChatsChanged();
+  autoGrow() {
+    if (!this.inputEl) return;
+    this.inputEl.style.height = 'auto';
+    this.inputEl.style.height = `${Math.min(this.inputEl.scrollHeight, 220)}px`;
   }
 
-  deleteMessage(id) {
-    if (!this.chat) return;
-    this.chat.messages = this.chat.messages.filter((m) => m.id !== id);
-    saveChat(this.chat);
-    this.renderChat();
-    this.ctx.onChatsChanged();
+  updateTokenHint() {
+    if (!this.tokenHint || !this.inputEl) return;
+    const count = estimateTokens(this.inputEl.value || '');
+    this.tokenHint.textContent = count ? `~${count} tokens` : '';
   }
-
-  speak(text, button) {
-    if (!('speechSynthesis' in window)) {
-      toast('Speech is not available in this browser', 'error');
-      return;
-    }
-    if (speechSynthesis.speaking) {
-      speechSynthesis.cancel();
-      button?.classList.remove('is-done');
-      return;
-    }
-    const utter = new SpeechSynthesisUtterance(toPlainText(text).slice(0, 4200));
-    utter.rate = 1.02;
-    utter.onend = () => button?.classList.remove('is-done');
-    speechSynthesis.speak(utter);
-    button?.classList.add('is-done');
-  }
-
-  /* ---------- attachments ----------------------------------------------- */
 
   async addAttachment(file) {
-    if (!file || !file.type.startsWith('image/')) return;
-    if (this.attachments.length >= 3) {
-      toast('Three images at a time is plenty', 'error');
-      return;
-    }
-    try {
-      const dataUrl = await shrinkImage(file, 1024);
-      this.attachments.push(dataUrl);
-      this.renderAttachments();
-      if (!this.model?.vision) {
-        toast('Sage Vision reads images — switch models to ask about it');
-      }
-    } catch (_) {
-      toast('Could not read that image', 'error');
-    }
+    if (!file) return;
+    const dataUrl = await fileToDataUrl(file);
+    this.attachments.push({ id: uid(), name: file.name, dataUrl });
+    this.renderAttachments();
   }
 
   renderAttachments() {
     if (!this.attachmentsEl) return;
-    const has = this.attachments.length > 0;
-    this.attachmentsEl.hidden = !has;
-    if (!has) {
-      this.attachmentsEl.innerHTML = '';
-      return;
-    }
-    this.attachmentsEl.innerHTML = this.attachments.map((src, i) => `
-      <div class="attachment">
-        <img src="${src}" alt="Attachment ${i + 1}">
-        <button type="button" data-remove-attachment="${i}" aria-label="Remove image">${icon('close')}</button>
-      </div>`).join('');
-    $$('[data-remove-attachment]', this.attachmentsEl).forEach((btn) => {
-      btn.addEventListener('click', () => {
-        this.attachments.splice(Number(btn.dataset.removeAttachment), 1);
-        this.renderAttachments();
-      });
-    });
-  }
-
-  /* ---------- voice ----------------------------------------------------- */
-
-  toggleVoice() {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) {
-      toast('Voice input needs Chrome or Edge', 'error');
-      return;
-    }
-    if (this.recognition) {
-      this.recognition.stop();
-      return;
-    }
-    const rec = new SR();
-    rec.lang = navigator.language || 'en-US';
-    rec.interimResults = true;
-    rec.continuous = false;
-    const base = this.inputEl.value;
-    const mic = $('[data-mic]');
-
-    rec.onresult = (event) => {
-      let text = '';
-      for (let i = event.resultIndex; i < event.results.length; i += 1) {
-        text += event.results[i][0].transcript;
-      }
-      this.inputEl.value = `${base}${base ? ' ' : ''}${text}`.trimStart();
-      this.autoGrow();
-      this.updateTokenHint();
-    };
-    rec.onerror = () => {
-      toast('Voice input was interrupted', 'error');
-      cleanup();
-    };
-    rec.onend = () => cleanup();
-
-    const cleanup = () => {
-      this.recognition = null;
-      mic?.classList.remove('is-recording');
-    };
-
-    this.recognition = rec;
-    mic?.classList.add('is-recording');
-    try {
-      rec.start();
-      toast('Listening…');
-    } catch (_) {
-      cleanup();
-    }
-  }
-
-  /* ---------- model picker ---------------------------------------------- */
-
-  openModelPicker(anchor) {
-    const node = document.createElement('div');
-    node.className = 'popover--wide';
-    const chatModels = MODELS.filter((m) => m.kind !== 'image' && m.kind !== 'video');
-    const current = this.chat?.model || this.settings.defaultModel;
-
-    node.innerHTML = `
-      <div class="popover__label">Choose a mind</div>
-      <div class="popover__scroll">
-        ${chatModels.map((m) => `
-          <button class="popover__item${m.id === current ? ' is-active' : ''}" type="button" data-pick-model="${m.id}">
-            <span class="model-dot" data-kind="${m.kind}">${escapeHtml(m.glyph)}</span>
-            <span><b>${escapeHtml(m.name)}</b><small>${escapeHtml(m.tagline)} · ${escapeHtml(m.size)}</small></span>
-            ${m.id === current ? `<span class="popover__check">${icon('check')}</span>` : ''}
-            ${m.status === 'soon' ? '<span class="popover__meta">soon</span>' : ''}
-          </button>`).join('')}
-        <div class="popover__divider"></div>
-        <div class="popover__label">Generate</div>
-        ${GENERATORS.map((g) => `
-          <button class="popover__item" type="button" data-pick-generator="${g.id}">
-            <span class="model-dot" data-kind="${g.kind}">${escapeHtml(g.glyph)}</span>
-            <span><b>${escapeHtml(g.name)}</b><small>${escapeHtml(g.tagline)}</small></span>
-            <span class="popover__meta">Studio</span>
-          </button>`).join('')}
-      </div>
-      <div class="popover__foot"><button type="button" class="linklike" data-browse-models>Browse all models ${icon('arrow')}</button></div>`;
-
-    const close = openPopover(anchor, node, { align: 'start' });
-    if (!close) return;
-
-    node.addEventListener('click', (e) => {
-      const pick = e.target.closest('[data-pick-model]');
-      if (pick) {
-        this.setModel(pick.dataset.pickModel);
-        close();
-        this.inputEl?.focus();
-        return;
-      }
-      const gen = e.target.closest('[data-pick-generator]');
-      if (gen) {
-        close();
-        this.ctx.navigate('studio', {});
-        return;
-      }
-      if (e.target.closest('[data-browse-models]')) {
-        close();
-        this.ctx.navigate('models');
-      }
-    });
-  }
-
-  openPersona() {
-    if (!this.chat) this.ensureChat();
-    const chat = this.chat;
-    const node = document.createElement('div');
-    node.innerHTML = `
-      <div class="modal__head">
-        <div>
-          <h2 class="modal__title">Conversation settings</h2>
-          <p class="modal__sub">Overrides apply to this conversation only.</p>
-        </div>
-        <button class="icon-btn" type="button" data-close-dialog aria-label="Close">${icon('close')}</button>
-      </div>
-      <div class="modal__body stack gap-16">
-        <div class="field">
-          <label for="personaPrompt">System prompt</label>
-          <textarea id="personaPrompt" class="textarea" data-persona-prompt placeholder="${escapeHtml(this.model?.persona || '')}">${escapeHtml(chat.systemPrompt || '')}</textarea>
-          <span class="field__hint">Leave empty to use the model's default temperament${this.settings.systemPrompt ? ' and your global instructions' : ''}.</span>
-        </div>
-        <div class="field">
-          <label for="personaTemp">Temperature — <span data-temp-val>${(chat.temperature ?? this.settings.temperature).toFixed(2)}</span></label>
-          <input id="personaTemp" class="range" type="range" min="0" max="1.2" step="0.05" value="${chat.temperature ?? this.settings.temperature}" data-persona-temp>
-          <span class="field__hint">Lower is steadier; higher is more surprising.</span>
-        </div>
-      </div>
-      <div class="modal__foot">
-        <button class="btn btn--quiet" type="button" data-reset-persona>Reset</button>
-        <button class="btn btn--primary" type="button" data-save-persona>Save</button>
-      </div>`;
-
-    const close = mountDialog(node, { onClose: () => {} });
-    const temp = $('[data-persona-temp]', node);
-    const tempVal = $('[data-temp-val]', node);
-    temp.addEventListener('input', () => { tempVal.textContent = Number(temp.value).toFixed(2); });
-    $('[data-close-dialog]', node).addEventListener('click', close);
-    $('[data-reset-persona]', node).addEventListener('click', () => {
-      delete chat.systemPrompt;
-      delete chat.temperature;
-      saveChat(chat);
-      close();
-      this.updateChrome();
-      toast('Back to the default temperament');
-    });
-    $('[data-save-persona]', node).addEventListener('click', () => {
-      const prompt = $('[data-persona-prompt]', node).value.trim();
-      if (prompt) chat.systemPrompt = prompt;
-      else delete chat.systemPrompt;
-      chat.temperature = Number(temp.value);
-      saveChat(chat);
-      close();
-      this.updateChrome();
-      toast('Conversation settings saved');
-    });
-  }
-
-  /* ---------- scrolling ------------------------------------------------- */
-
-  isNearBottom() {
-    const el = this.scrollEl;
-    if (!el) return true;
-    return el.scrollHeight - el.scrollTop - el.clientHeight < 140;
+    this.attachmentsEl.innerHTML = this.attachments.map((a) => `
+      <span class="attachment-chip">
+        <span>${escapeHtml(a.name || 'Image')}</span>
+      </span>`).join('');
   }
 
   scrollToBottom(force = false) {
-    const el = this.scrollEl;
-    if (!el) return;
-    if (!force && !this.isNearBottom()) return;
-    requestAnimationFrame(() => {
-      el.scrollTop = el.scrollHeight;
-      this.updateJump();
-    });
+    if (!this.scrollEl) return;
+    const nearBottom = this.scrollEl.scrollHeight - this.scrollEl.scrollTop - this.scrollEl.clientHeight < 140;
+    if (force || nearBottom) {
+      this.scrollEl.scrollTop = this.scrollEl.scrollHeight;
+    }
   }
 
   updateJump() {
-    if (!this.scrollEl) return;
-    if (!this.jumpBtn) {
-      this.jumpBtn = document.createElement('button');
-      this.jumpBtn.type = 'button';
-      this.jumpBtn.className = 'jump-btn';
-      this.jumpBtn.innerHTML = `${icon('arrow-down')} Latest`;
-      this.jumpBtn.addEventListener('click', () => this.scrollToBottom(true));
-      this.scrollEl.parentElement?.appendChild(this.jumpBtn);
+    // Placeholder for jump-to-bottom button visibility if present in DOM
+  }
+
+  openModelPicker(anchor) {
+    if (!anchor) return;
+    const items = MODELS.filter((m) => m.kind !== 'image' && m.kind !== 'video').map((m) => ({
+      label: m.name,
+      active: m.id === this.model?.id,
+      onSelect: () => this.setModel(m.id),
+    }));
+    openPopover(anchor, { items });
+  }
+
+  openPersona() {
+    const chat = this.ensureChat();
+    mountDialog({
+      title: 'Conversation persona',
+      body: `<label class="field"><span>System prompt</span><textarea data-persona-prompt rows="4">${escapeHtml(chat.systemPrompt || '')}</textarea></label>`,
+      onConfirm: (dialog) => {
+        chat.systemPrompt = dialog.querySelector('[data-persona-prompt]')?.value?.trim() || '';
+        saveChat(chat);
+        this.updateChrome();
+        toast('Persona updated');
+      },
+    });
+  }
+
+  regenerate(msgId) {
+    if (!this.chat || this.busy) return;
+    const idx = this.chat.messages.findIndex((m) => m.id === msgId);
+    if (idx === -1) return;
+    this.chat.messages = this.chat.messages.slice(0, idx);
+    this.renderChat();
+    saveChat(this.chat);
+    this.generateReply(this.chat);
+  }
+
+  editMessage(msgId) {
+    const msg = this.findMessage(msgId);
+    if (!msg || !this.inputEl) return;
+    this.inputEl.value = msg.content || '';
+    this.autoGrow();
+    this.inputEl.focus();
+  }
+
+  deleteMessage(msgId) {
+    if (!this.chat) return;
+    this.chat.messages = this.chat.messages.filter((m) => m.id !== msgId);
+    this.renderChat();
+    saveChat(this.chat);
+  }
+
+  speak(text, btn) {
+    if (!('speechSynthesis' in window)) {
+      toast('Text-to-speech is not supported in this browser');
+      return;
     }
-    this.jumpBtn.classList.toggle('is-visible', !this.isNearBottom() && Boolean(this.chat?.messages?.length));
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(toPlainText(text || ''));
+    if (btn) btn.classList.add('is-active');
+    utter.onend = () => btn?.classList.remove('is-active');
+    utter.onerror = () => btn?.classList.remove('is-active');
+    window.speechSynthesis.speak(utter);
+  }
+
+  toggleVoice() {
+    toast('Voice input is not configured in this build');
   }
 }
-
-/* ---------- helpers ----------------------------------------------------- */
-
-function shrinkImage(file, max = 1024) {
-  return fileToDataUrl(file).then((src) => new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => {
-      const scale = Math.min(1, max / Math.max(img.width, img.height));
-      if (scale === 1 && file.size < 320 * 1024) {
-        resolve(src);
-        return;
-      }
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.round(img.width * scale);
-      canvas.height = Math.round(img.height * scale);
-      const g = canvas.getContext('2d');
-      g.drawImage(img, 0, 0, canvas.width, canvas.height);
-      resolve(canvas.toDataURL('image/jpeg', 0.84));
-    };
-    img.onerror = reject;
-    img.src = src;
-  }));
-}
-
-export { listChats, scrollMonth, LIMITS };

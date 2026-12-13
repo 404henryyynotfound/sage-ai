@@ -24,14 +24,16 @@ import {
 } from './util.js';
 import { closePopover, menu } from './popover.js';
 
+const DEFAULT_WEBLLM_MODEL = 'Llama-3.2-1B-Instruct-q4f32_1-MLC';
+
 function resolveWebLLMModelId(model, overrides = {}) {
-  if (!model) return 'Llama-3.2-1B-Instruct-q4f32_1-MLC';
+  if (!model) return DEFAULT_WEBLLM_MODEL;
   if (overrides && overrides[model.id]) return overrides[model.id];
   if (model.webllmId) return model.webllmId;
   if (model.mlcId) return model.mlcId;
   const availableIds = new Set((prebuiltAppConfig?.model_list || []).map((m) => m.model_id));
   if (availableIds.has(model.id)) return model.id;
-  return 'Llama-3.2-1B-Instruct-q4f32_1-MLC';
+  return DEFAULT_WEBLLM_MODEL;
 }
 
 const state = {
@@ -98,7 +100,7 @@ const context = {
   reloadSettings: () => {
     state.settings = loadSettings();
     applyAppearance();
-    chatView?.applySettings();
+    chatView?.applySettings?.();
     renderUsage();
     paintConnection();
   },
@@ -169,7 +171,6 @@ function updateSettings(patch, { silent = false } = {}) {
   renderUsage();
   settingsView?.refresh?.();
   modelsView?.refresh?.();
-  if (!silent) settingsView?.refresh?.();
   return state.settings;
 }
 
@@ -178,7 +179,6 @@ function setDefaultModel(id) {
   updateSettings({ defaultModel: id }, { silent: true });
   if (chatView.chat && !chatView.chat.messages.length) {
     chatView.chat.model = id;
-    chatView.updateChrome();
   }
   chatView.updateChrome();
 }
@@ -442,7 +442,6 @@ function applyAccount(user, { fromAuth = true } = {}) {
 }
 
 function adoptGuestChats() {
-  // Keeps existing local chats available under the active account
   renderChatList();
 }
 
@@ -467,6 +466,125 @@ function openAuth(mode = 'signin') {
   });
 }
 
+/* ---------- command palette -------------------------------------------- */
+
+function openCommandPalette() {
+  closePopover();
+  const existing = document.querySelector('.palette-root');
+  if (existing) existing.remove();
+
+  const rootEl = document.createElement('div');
+  rootEl.className = 'palette-root';
+  rootEl.innerHTML = `
+    <div class="palette" role="dialog" aria-modal="true" aria-label="Command palette">
+      <div class="palette__input-row">
+        ${icon('search')}
+        <input class="palette__input" type="text" placeholder="Jump to view, model, or conversation…" autofocus>
+        <span class="palette__esc">ESC</span>
+      </div>
+      <div class="palette__list" data-palette-list></div>
+      <div class="palette__foot">
+        <span>↑↓ Navigate</span>
+        <span>↵ Open</span>
+        <span>ESC Close</span>
+      </div>
+    </div>`;
+
+  document.body.appendChild(rootEl);
+  const input = rootEl.querySelector('.palette__input');
+  const listEl = rootEl.querySelector('[data-palette-list]');
+
+  const chats = [...listChats()].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  const commands = [
+    { group: 'Actions', label: 'New conversation', meta: `${modKey()}⇧O`, run: () => { navigate('chat'); chatView.newChat(); } },
+    { group: 'Actions', label: 'Toggle dark / light theme', meta: `${modKey()}⇧L`, run: toggleTheme },
+    { group: 'Actions', label: 'Recheck WebGPU / WebLLM', run: () => checkConnection({ announce: true }) },
+    { group: 'Views', label: 'Chat', run: () => navigate('chat') },
+    { group: 'Views', label: 'Studio', run: () => navigate('studio') },
+    { group: 'Views', label: 'Models', run: () => navigate('models') },
+    { group: 'Views', label: 'Settings', run: () => navigate('settings') },
+    ...MODELS.map((m) => ({
+      group: 'Models',
+      label: m.name,
+      meta: m.id,
+      run: () => { setDefaultModel(m.id); navigate('chat'); toast(`Switched model to ${m.name}`, 'ok'); }
+    })),
+    ...chats.slice(0, 12).map((c) => ({
+      group: 'Conversations',
+      label: c.title || 'New conversation',
+      meta: formatRelative(c.updatedAt || c.createdAt),
+      run: () => chatView.openChat(c.id)
+    }))
+  ];
+
+  let activeIdx = 0;
+  let filtered = commands;
+
+  const close = () => rootEl.remove();
+
+  const renderResults = () => {
+    const q = (input.value || '').trim().toLowerCase();
+    filtered = q
+      ? commands.filter((item) => item.label.toLowerCase().includes(q) || (item.meta || '').toLowerCase().includes(q) || item.group.toLowerCase().includes(q))
+      : commands;
+    activeIdx = 0;
+
+    if (!filtered.length) {
+      listEl.innerHTML = `<div class="palette__empty">No matching commands or chats.</div>`;
+      return;
+    }
+
+    let lastGroup = '';
+    listEl.innerHTML = filtered.map((item, idx) => {
+      const grp = item.group !== lastGroup ? `<div class="palette__group">${escapeHtml(item.group)}</div>` : '';
+      lastGroup = item.group;
+      return `${grp}
+        <button type="button" class="palette__item${idx === activeIdx ? ' is-active' : ''}" data-idx="${idx}">
+          <b>${escapeHtml(item.label)}</b>
+          ${item.meta ? `<span class="popover__meta">${escapeHtml(item.meta)}</span>` : ''}
+        </button>`;
+    }).join('');
+  };
+
+  listEl.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-idx]');
+    if (!btn) return;
+    const chosen = filtered[Number(btn.dataset.idx)];
+    close();
+    chosen?.run?.();
+  });
+
+  input.addEventListener('input', renderResults);
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      close();
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (!filtered.length) return;
+      activeIdx = (activeIdx + 1) % filtered.length;
+      renderResults();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!filtered.length) return;
+      activeIdx = (activeIdx - 1 + filtered.length) % filtered.length;
+      renderResults();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const chosen = filtered[activeIdx];
+      close();
+      chosen?.run?.();
+    }
+  });
+
+  rootEl.addEventListener('click', (e) => {
+    if (e.target === rootEl) close();
+  });
+
+  renderResults();
+  input.focus();
+}
+
 /* ---------- routing & views --------------------------------------------- */
 
 function navigate(view, params = {}) {
@@ -477,6 +595,10 @@ function navigate(view, params = {}) {
   $$('[data-nav]').forEach((btn) => {
     btn.classList.toggle('is-active', btn.dataset.nav === state.view);
   });
+  const crumbView = $('[data-crumb-view]');
+  if (crumbView) {
+    crumbView.textContent = state.view.charAt(0).toUpperCase() + state.view.slice(1);
+  }
   if (state.view === 'chat') chatView.mount();
   if (state.view === 'studio') studioView?.mount?.(params);
   if (state.view === 'models') modelsView?.mount?.();
@@ -490,6 +612,14 @@ function openSettings(tab = 'appearance') {
 
 function closeMobileSidebar() {
   document.body.classList.remove('sidebar-open');
+  const scrim = $('[data-scrim]');
+  if (scrim) scrim.hidden = true;
+}
+
+function toggleMobileSidebar() {
+  const open = document.body.classList.toggle('sidebar-open');
+  const scrim = $('[data-scrim]');
+  if (scrim) scrim.hidden = !open;
 }
 
 function bindGlobal() {
@@ -503,6 +633,12 @@ function bindGlobal() {
     navigate('chat');
     chatView.newChat();
   });
+  $('[data-search]')?.addEventListener('click', openCommandPalette);
+  $('[data-sidebar-toggle]')?.addEventListener('click', toggleMobileSidebar);
+  $('[data-sidebar-collapse]')?.addEventListener('click', () => {
+    $('[data-sidebar]')?.classList.toggle('is-collapsed');
+  });
+  $('[data-scrim]')?.addEventListener('click', closeMobileSidebar);
   $('[data-connection]')?.addEventListener('click', () => {
     checkConnection({ announce: true });
   });
@@ -520,9 +656,28 @@ function bindGlobal() {
       toast('All conversations cleared');
     }
   });
+
+  document.addEventListener('keydown', (e) => {
+    const mod = isMac() ? e.metaKey : e.ctrlKey;
+    if (mod && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      openCommandPalette();
+    } else if (mod && e.shiftKey && e.key.toLowerCase() === 'o') {
+      e.preventDefault();
+      navigate('chat');
+      chatView.newChat();
+    } else if (mod && e.shiftKey && e.key.toLowerCase() === 'l') {
+      e.preventDefault();
+      toggleTheme();
+    } else if (e.key === 'Escape') {
+      closePopover();
+      closeMobileSidebar();
+    }
+  });
 }
 
 function boot() {
+  window.__sageAppHandled = true;
   applyAppearance();
   renderAccountSlot();
   renderChatList();

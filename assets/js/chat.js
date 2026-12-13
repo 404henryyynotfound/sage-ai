@@ -14,7 +14,7 @@ import {
   $, escapeHtml, icon, toast, copyText, uid, greeting, truncate, fileToDataUrl,
   estimateTokens, mountDialog
 } from './util.js';
-import { openPopover } from './popover.js';
+import { closePopover } from './popover.js';
 import {
   createChat, saveChat, getChat, titleFromPrompt
 } from './store.js';
@@ -33,23 +33,41 @@ async function getWebLLMEngine(modelId, onProgress) {
   if (!adapter) {
     throw new Error('No WebGPU adapter available.');
   }
-  if (!sharedEngine) {
-    sharedEngine = await CreateMLCEngine(modelId, {
-      initProgressCallback: (report) => {
-        if (typeof onProgress === 'function') onProgress(report);
-      },
-    });
-    loadedModelId = modelId;
-    return sharedEngine;
-  }
-  if (loadedModelId !== modelId) {
-    if (typeof onProgress === 'function') {
-      sharedEngine.setInitProgressCallback((report) => onProgress(report));
+
+  try {
+    if (!sharedEngine) {
+      sharedEngine = await CreateMLCEngine(modelId, {
+        initProgressCallback: (report) => {
+          if (typeof onProgress === 'function') onProgress(report);
+        },
+      });
+      loadedModelId = modelId;
+      return sharedEngine;
     }
-    await sharedEngine.reload(modelId);
-    loadedModelId = modelId;
+
+    if (loadedModelId !== modelId) {
+      if (typeof onProgress === 'function' && typeof sharedEngine.setInitProgressCallback === 'function') {
+        sharedEngine.setInitProgressCallback((report) => onProgress(report));
+      }
+      if (typeof sharedEngine.reload === 'function') {
+        await sharedEngine.reload(modelId);
+        loadedModelId = modelId;
+      } else {
+        sharedEngine = await CreateMLCEngine(modelId, {
+          initProgressCallback: (report) => {
+            if (typeof onProgress === 'function') onProgress(report);
+          },
+        });
+        loadedModelId = modelId;
+      }
+    }
+
+    return sharedEngine;
+  } catch (err) {
+    sharedEngine = null;
+    loadedModelId = null;
+    throw err;
   }
-  return sharedEngine;
 }
 
 export class ChatView {
@@ -60,6 +78,7 @@ export class ChatView {
     this.aborted = false;
     this.attachments = [];
     this.mounted = false;
+    this._pickerCleanup = null;
   }
 
   /* ---------- lifecycle ------------------------------------------------- */
@@ -147,7 +166,10 @@ export class ChatView {
       this.renderAttachments();
     });
 
-    $('[data-model-picker]')?.addEventListener('click', (e) => this.openModelPicker(e.currentTarget));
+    $('[data-model-picker]')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.openModelPicker(e.currentTarget);
+    });
     $('[data-persona]')?.addEventListener('click', () => this.openPersona());
     $('[data-mic]')?.addEventListener('click', () => this.toggleVoice());
     $('[data-quick-fill]')?.addEventListener('click', () => this.send());
@@ -169,7 +191,12 @@ export class ChatView {
         return;
       }
       if (e.target.closest('[data-empty-connect]')) this.ctx.openSettings('connection');
-      if (e.target.closest('[data-empty-model]')) this.openModelPicker(e.target.closest('[data-empty-model]'));
+      const changeBtn = e.target.closest('[data-empty-model]');
+      if (changeBtn) {
+        e.stopPropagation();
+        this.openModelPicker(changeBtn);
+        return;
+      }
       if (e.target.closest('[data-empty-studio]')) this.ctx.navigate('studio');
     });
 
@@ -222,7 +249,7 @@ export class ChatView {
     }
     const overrides = this.settings?.modelOverrides || {};
     if (modelObj?.id && overrides[modelObj.id]) return overrides[modelObj.id];
-    return modelObj?.webllmId || modelObj?.mlcId || modelObj?.id || DEFAULT_WEBLLM_MODEL_ID;
+    return modelObj?.webllmModel || modelObj?.webllmId || modelObj?.mlcId || modelObj?.id || DEFAULT_WEBLLM_MODEL_ID;
   }
 
   ensureChat(overrides = {}) {
@@ -287,11 +314,15 @@ export class ChatView {
       this.ctx.navigate('studio');
       return;
     }
+    if (this.busy) {
+      this.stop();
+    }
     const chat = this.ensureChat();
     chat.model = id;
     saveChat(chat);
+    this.ctx.setDefaultModel?.(id);
     this.updateChrome();
-    if (!silent) toast(`${model.name} selected`);
+    if (!silent) toast(`${model.name} selected`, 'ok');
     this.ctx.onChatsChanged();
     this.renderEmpty();
   }
@@ -312,6 +343,109 @@ export class ChatView {
 
   applySettings() {
     this.updateChrome();
+  }
+
+  /* ---------- model picker popover -------------------------------------- */
+
+  closeModelPicker() {
+    if (typeof this._pickerCleanup === 'function') {
+      this._pickerCleanup();
+      this._pickerCleanup = null;
+    }
+    document.querySelectorAll('[data-sage-model-popover]').forEach((el) => el.remove());
+  }
+
+  openModelPicker(anchor) {
+    if (!anchor) return;
+    this.closeModelPicker();
+    try { closePopover(); } catch (_) {}
+
+    const currentModel = this.model;
+    const chatModels = MODELS.filter((m) => m.kind !== 'image' && m.kind !== 'video');
+
+    const pop = document.createElement('div');
+    pop.className = 'popover popover--wide';
+    pop.setAttribute('data-sage-model-popover', 'true');
+    pop.setAttribute('role', 'listbox');
+    pop.setAttribute('aria-label', 'Select model');
+
+    pop.innerHTML = `
+      <div class="popover__label">Chat models (WebLLM)</div>
+      <div class="popover__scroll">
+        ${chatModels.map((m) => {
+          const active = m.id === currentModel?.id;
+          const mlcTag = this.resolveWebLLMModelId(m);
+          return `
+            <button
+              type="button"
+              class="popover__item${active ? ' is-active' : ''}"
+              data-pick-model="${escapeHtml(m.id)}"
+            >
+              <span>
+                <b>${escapeHtml(m.name)}</b>
+                <small>${escapeHtml(m.size || '')} · ${escapeHtml(mlcTag)}</small>
+              </span>
+              ${active ? `<span class="popover__check">${icon('check')}</span>` : `<span class="popover__meta">${escapeHtml(m.short || '')}</span>`}
+            </button>`;
+        }).join('')}
+      </div>
+      <div class="popover__divider"></div>
+      <button type="button" class="popover__item" data-open-models-view>
+        <b>Browse all models & mappings…</b>
+      </button>`;
+
+    document.body.appendChild(pop);
+
+    const rect = anchor.getBoundingClientRect();
+    const popRect = pop.getBoundingClientRect();
+    const pad = 10;
+    let left = rect.left;
+    if (left + popRect.width > window.innerWidth - pad) {
+      left = Math.max(pad, window.innerWidth - popRect.width - pad);
+    }
+    let top = rect.top - popRect.height - 8;
+    if (top < pad) {
+      top = Math.min(window.innerHeight - popRect.height - pad, rect.bottom + 8);
+    }
+    pop.style.left = `${Math.round(left)}px`;
+    pop.style.top = `${Math.round(top)}px`;
+
+    const onClickInside = (e) => {
+      const picked = e.target.closest('[data-pick-model]');
+      if (picked) {
+        const modelId = picked.getAttribute('data-pick-model');
+        this.closeModelPicker();
+        this.setModel(modelId);
+        return;
+      }
+      if (e.target.closest('[data-open-models-view]')) {
+        this.closeModelPicker();
+        this.ctx.navigate?.('models');
+      }
+    };
+
+    const onDocClick = (e) => {
+      if (!pop.contains(e.target) && !anchor.contains(e.target)) {
+        this.closeModelPicker();
+      }
+    };
+
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        this.closeModelPicker();
+      }
+    };
+
+    pop.addEventListener('click', onClickInside);
+    document.addEventListener('click', onDocClick);
+    document.addEventListener('keydown', onKeyDown);
+
+    this._pickerCleanup = () => {
+      pop.removeEventListener('click', onClickInside);
+      document.removeEventListener('click', onDocClick);
+      document.removeEventListener('keydown', onKeyDown);
+      pop.remove();
+    };
   }
 
   /* ---------- empty state ----------------------------------------------- */
@@ -445,6 +579,7 @@ export class ChatView {
 
   async send(overrideText = null) {
     if (this.busy) return;
+    this.closeModelPicker();
     const raw = overrideText != null ? String(overrideText) : (this.inputEl?.value || '');
     const text = raw.trim();
     if (!text && !this.attachments.length) return;
@@ -509,7 +644,8 @@ export class ChatView {
     }
 
     try {
-      const engine = await getWebLLMEngine(this.resolveWebLLMModelId(activeModel), (report) => {
+      const targetModelId = this.resolveWebLLMModelId(activeModel);
+      const engine = await getWebLLMEngine(targetModelId, (report) => {
         if (!assistantMsg.content && report?.text) {
           const el = this.messagesEl?.querySelector(`[data-msg-id="${assistantMsg.id}"] [data-msg-content]`);
           if (el) el.innerHTML = `<span style="opacity:.75;font-size:.9em">${escapeHtml(report.text)}</span>`;
@@ -519,6 +655,7 @@ export class ChatView {
       const chunks = await engine.chat.completions.create({
         messages,
         temperature: chat.temperature ?? this.settings.temperature ?? 0.7,
+        max_tokens: chat.maxTokens ?? this.settings.maxTokens ?? 2048,
         stream: true,
       });
 
@@ -539,7 +676,7 @@ export class ChatView {
         assistantMsg.demo = true;
         await streamDemo({
           prompt: messages[messages.length - 1]?.content || '',
-          speed: SPEEDS[this.settings.speed] || 1,
+          speed: SPEEDS[this.settings.streamSpeed || this.settings.speed] || 1,
           onToken: (token) => {
             if (this.aborted) return;
             assistantMsg.content += token;
@@ -621,16 +758,6 @@ export class ChatView {
     if (!this.jumpBtn || !this.scrollEl) return;
     const distance = this.scrollEl.scrollHeight - this.scrollEl.scrollTop - this.scrollEl.clientHeight;
     this.jumpBtn.classList.toggle('is-visible', distance > 180);
-  }
-
-  openModelPicker(anchor) {
-    if (!anchor) return;
-    const items = MODELS.filter((m) => m.kind !== 'image' && m.kind !== 'video').map((m) => ({
-      label: m.name,
-      active: m.id === this.model?.id,
-      onSelect: () => this.setModel(m.id),
-    }));
-    openPopover(anchor, { items });
   }
 
   openPersona() {

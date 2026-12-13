@@ -1,0 +1,569 @@
+<!doctype html>
+<html lang="en" data-theme="light" data-accent="sage">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f5f7f4" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d100e" media="(prefers-color-scheme: dark)">
+  <title>SageAI — Sign in or create an account</title>
+  <meta name="description" content="Sign in to SageAI or create an account for higher Studio capacity while keeping chat and code local in your browser.">
+  <link rel="icon" href="assets/img/logo-mark.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="assets/css/base.css">
+  <style>
+    :root {
+      --auth-bg: #f5f7f4;
+      --auth-surface: #ffffff;
+      --auth-surface-subtle: #eef2ec;
+      --auth-ink: #141916;
+      --auth-muted: #556159;
+      --auth-border: rgba(20, 25, 22, 0.12);
+      --auth-accent: #2f6f4e;
+      --auth-accent-ink: #ffffff;
+      --auth-accent-soft: rgba(47, 111, 78, 0.11);
+      --auth-danger: #a8322d;
+      --auth-shadow: 0 18px 48px rgba(15, 23, 18, 0.08);
+    }
+
+    html[data-theme="dark"] {
+      --auth-bg: #0d100e;
+      --auth-surface: #141916;
+      --auth-surface-subtle: #1b221d;
+      --auth-ink: #eef3ef;
+      --auth-muted: #9aa79f;
+      --auth-border: rgba(238, 243, 239, 0.13);
+      --auth-accent: #52a67a;
+      --auth-accent-ink: #09110c;
+      --auth-accent-soft: rgba(82, 166, 122, 0.14);
+      --auth-danger: #eb6f6a;
+      --auth-shadow: 0 22px 54px rgba(0, 0, 0, 0.45);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body.auth-page {
+      margin: 0;
+      min-height: 100dvh;
+      background:
+        radial-gradient(circle at 15% 12%, var(--auth-accent-soft), transparent 42%),
+        radial-gradient(circle at 88% 85%, var(--auth-accent-soft), transparent 46%),
+        var(--auth-bg);
+      color: var(--auth-ink);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .auth-top {
+      width: 100%;
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 20px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .auth-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--auth-ink);
+      font-weight: 650;
+      font-size: 1.05rem;
+      letter-spacing: -0.01em;
+    }
+
+    .auth-brand em {
+      font-style: italic;
+      font-weight: 500;
+    }
+
+    .auth-top-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .auth-btn {
+      appearance: none;
+      border: 1px solid var(--auth-border);
+      background: var(--auth-surface);
+      color: var(--auth-ink);
+      border-radius: 999px;
+      padding: 9px 15px;
+      font-size: 0.875rem;
+      font-weight: 550;
+      text-decoration: none;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      transition: transform 0.14s ease, background-color 0.16s ease, border-color 0.16s ease;
+    }
+
+    .auth-btn:hover {
+      border-color: var(--auth-accent);
+    }
+
+    .auth-btn:active {
+      transform: scale(0.985);
+    }
+
+    .auth-btn--primary {
+      background: var(--auth-accent);
+      border-color: var(--auth-accent);
+      color: var(--auth-accent-ink);
+    }
+
+    .auth-btn--primary:hover {
+      opacity: 0.94;
+    }
+
+    .auth-main {
+      flex: 1;
+      width: 100%;
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 16px 24px 48px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
+      gap: 44px;
+      align-items: center;
+    }
+
+    .auth-pitch__pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--auth-accent-soft);
+      color: var(--auth-accent);
+      font-size: 0.8rem;
+      font-weight: 600;
+      margin-bottom: 18px;
+    }
+
+    .auth-pitch__dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .auth-pitch h1 {
+      margin: 0 0 14px;
+      font-size: clamp(2.1rem, 4.2vw, 3.2rem);
+      line-height: 1.08;
+      letter-spacing: -0.03em;
+      font-weight: 650;
+    }
+
+    .auth-pitch h1 em {
+      font-style: italic;
+      font-weight: 450;
+    }
+
+    .auth-pitch p {
+      margin: 0 0 24px;
+      color: var(--auth-muted);
+      font-size: 1.02rem;
+      line-height: 1.6;
+      max-width: 48ch;
+    }
+
+    .auth-perks {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 12px;
+      max-width: 46ch;
+    }
+
+    .auth-perks li {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      font-size: 0.93rem;
+      color: var(--auth-ink);
+      line-height: 1.45;
+    }
+
+    .auth-perks span.check {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--auth-accent-soft);
+      color: var(--auth-accent);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.78rem;
+      font-weight: 700;
+      flex: 0 0 20px;
+      margin-top: 1px;
+    }
+
+    .auth-card {
+      background: var(--auth-surface);
+      border: 1px solid var(--auth-border);
+      border-radius: 24px;
+      padding: 28px;
+      box-shadow: var(--auth-shadow);
+    }
+
+    .auth-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: var(--auth-surface-subtle);
+      padding: 4px;
+      border-radius: 12px;
+      margin-bottom: 22px;
+      gap: 4px;
+    }
+
+    .auth-tab {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--auth-muted);
+      font-size: 0.88rem;
+      font-weight: 600;
+      padding: 9px 12px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .auth-tab[aria-selected="true"] {
+      background: var(--auth-surface);
+      color: var(--auth-ink);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+    }
+
+    .auth-card__head h2 {
+      margin: 0 0 6px;
+      font-size: 1.35rem;
+      letter-spacing: -0.02em;
+    }
+
+    .auth-card__head p {
+      margin: 0 0 20px;
+      font-size: 0.9rem;
+      color: var(--auth-muted);
+      line-height: 1.5;
+    }
+
+    .auth-form {
+      display: grid;
+      gap: 14px;
+    }
+
+    .auth-field {
+      display: grid;
+      gap: 6px;
+    }
+
+    .auth-field label {
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--auth-ink);
+    }
+
+    .auth-field input {
+      width: 100%;
+      padding: 11px 13px;
+      border-radius: 12px;
+      border: 1px solid var(--auth-border);
+      background: var(--auth-surface-subtle);
+      color: var(--auth-ink);
+      font-size: 0.94rem;
+      outline: none;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .auth-field input:focus {
+      border-color: var(--auth-accent);
+      background: var(--auth-surface);
+    }
+
+    .auth-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.83rem;
+      color: var(--auth-muted);
+    }
+
+    .auth-row label {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .auth-submit {
+      width: 100%;
+      padding: 12px 16px;
+      border-radius: 12px;
+      font-size: 0.94rem;
+      margin-top: 4px;
+    }
+
+    .auth-status {
+      margin-top: 12px;
+      font-size: 0.85rem;
+      line-height: 1.45;
+      color: var(--auth-accent);
+      min-height: 1.2em;
+    }
+
+    .auth-status.is-error {
+      color: var(--auth-danger);
+    }
+
+    .auth-foot {
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px solid var(--auth-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 0.82rem;
+      color: var(--auth-muted);
+    }
+
+    .auth-foot a {
+      color: var(--auth-ink);
+      font-weight: 600;
+      text-decoration: none;
+    }
+
+    .auth-foot a:hover {
+      text-decoration: underline;
+    }
+
+    @media (max-width: 860px) {
+      .auth-main {
+        grid-template-columns: 1fr;
+        gap: 28px;
+        padding-top: 8px;
+      }
+
+      .auth-card {
+        padding: 22px;
+      }
+    }
+  </style>
+  <script>
+    (function () {
+      try {
+        var pref = localStorage.getItem('sage.theme') || 'system';
+        var dark = pref === 'dark' || (pref === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        var accent = localStorage.getItem('sage.accent');
+        if (accent) document.documentElement.dataset.accent = accent;
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body class="auth-page">
+  <header class="auth-top">
+    <a class="auth-brand" href="index.html">
+      <img src="assets/img/logo-mark.svg" alt="SageAI" width="28" height="28">
+      <span>Sage<em>AI</em></span>
+    </a>
+
+    <div class="auth-top-actions">
+      <button class="auth-btn" type="button" data-theme-toggle aria-label="Toggle theme">
+        <span data-theme-label>Theme</span>
+      </button>
+      <a class="auth-btn" href="app.html">Back to app</a>
+    </div>
+  </header>
+
+  <main class="auth-main">
+    <section class="auth-pitch" aria-labelledby="auth-heading">
+      <div class="auth-pitch__pill">
+        <span class="auth-pitch__dot"></span>
+        <span>Browser-local WebLLM & Studio</span>
+      </div>
+      <h1 id="auth-heading">Your workspace,<br><em>calm and close.</em></h1>
+      <p>Chat and code run locally on your device with no message caps. Sign in or create an account to sync your profile preferences and Studio quota across sessions.</p>
+
+      <ul class="auth-perks">
+        <li><span class="check">✓</span><span>Unlimited local chat and code in your browser via WebGPU.</span></li>
+        <li><span class="check">✓</span><span>Saved profile preferences and Studio session state ready on return.</span></li>
+        <li><span class="check">✓</span><span>No third-party chat tracking or external prompt servers.</span></li>
+      </ul>
+    </section>
+
+    <section class="auth-card" aria-label="Account authentication">
+      <div class="auth-tabs" role="tablist" aria-label="Authentication mode">
+        <button class="auth-tab" type="button" role="tab" id="tab-signin" aria-selected="true" data-mode-tab="signin">Sign in</button>
+        <button class="auth-tab" type="button" role="tab" id="tab-signup" aria-selected="false" data-mode-tab="signup">Create account</button>
+      </div>
+
+      <div class="auth-card__head">
+        <h2 id="auth-title">Welcome back</h2>
+        <p id="auth-subtitle">Sign in to continue into SageAI.</p>
+      </div>
+
+      <form class="auth-form" id="authForm" novalidate>
+        <div class="auth-field" id="nameField" hidden>
+          <label for="displayName">Name</label>
+          <input id="displayName" name="displayName" type="text" placeholder="Your name" autocomplete="name">
+        </div>
+
+        <div class="auth-field">
+          <label for="email">Email</label>
+          <input id="email" name="email" type="email" placeholder="you@example.com" autocomplete="email" required>
+        </div>
+
+        <div class="auth-field">
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" placeholder="At least 8 characters" autocomplete="current-password" required>
+        </div>
+
+        <div class="auth-row">
+          <label>
+            <input type="checkbox" id="rememberSession" checked>
+            <span>Keep session on this device</span>
+          </label>
+          <a href="index.html">Home</a>
+        </div>
+
+        <button class="auth-btn auth-btn--primary auth-submit" type="submit" id="authSubmit">Sign in</button>
+        <div class="auth-status" id="authStatus" role="status" aria-live="polite"></div>
+      </form>
+
+      <div class="auth-foot">
+        <span>Prefer to jump right in?</span>
+        <a href="app.html">Continue without account →</a>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const form = document.getElementById('authForm');
+      const nameField = document.getElementById('nameField');
+      const nameInput = document.getElementById('displayName');
+      const emailInput = document.getElementById('email');
+      const passwordInput = document.getElementById('password');
+      const rememberInput = document.getElementById('rememberSession');
+      const submitBtn = document.getElementById('authSubmit');
+      const titleEl = document.getElementById('auth-title');
+      const subtitleEl = document.getElementById('auth-subtitle');
+      const statusEl = document.getElementById('authStatus');
+      const tabs = Array.from(document.querySelectorAll('[data-mode-tab]'));
+      const themeToggle = document.querySelector('[data-theme-toggle]');
+      const themeLabel = document.querySelector('[data-theme-label]');
+
+      let mode = 'signin';
+
+      function syncThemeLabel() {
+        if (!themeLabel) return;
+        const isDark = document.documentElement.dataset.theme === 'dark';
+        themeLabel.textContent = isDark ? 'Light mode' : 'Dark mode';
+      }
+
+      themeToggle?.addEventListener('click', () => {
+        const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+        document.documentElement.dataset.theme = next;
+        try { localStorage.setItem('sage.theme', next); } catch (_) {}
+        syncThemeLabel();
+      });
+
+      function setMode(nextMode) {
+        mode = nextMode === 'signup' ? 'signup' : 'signin';
+        const isSignup = mode === 'signup';
+
+        tabs.forEach((tab) => {
+          tab.setAttribute('aria-selected', String(tab.dataset.modeTab === mode));
+        });
+
+        nameField.hidden = !isSignup;
+        passwordInput.setAttribute('autocomplete', isSignup ? 'new-password' : 'current-password');
+        titleEl.textContent = isSignup ? 'Create your account' : 'Welcome back';
+        subtitleEl.textContent = isSignup
+          ? 'Start with unlimited browser chat and save your Sage profile.'
+          : 'Sign in to continue into SageAI.';
+        submitBtn.textContent = isSignup ? 'Create account' : 'Sign in';
+        statusEl.textContent = '';
+        statusEl.classList.remove('is-error');
+      }
+
+      tabs.forEach((tab) => {
+        tab.addEventListener('click', () => setMode(tab.dataset.modeTab));
+      });
+
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('mode') === 'signup') {
+        setMode('signup');
+      } else {
+        setMode('signin');
+      }
+      syncThemeLabel();
+
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const email = emailInput.value.trim();
+        const password = passwordInput.value;
+        const displayName = nameInput.value.trim();
+
+        if (!email || !email.includes('@')) {
+          statusEl.textContent = 'Please enter a valid email address.';
+          statusEl.classList.add('is-error');
+          emailInput.focus();
+          return;
+        }
+
+        if (!password || password.length < 8) {
+          statusEl.textContent = 'Please enter a password of at least 8 characters.';
+          statusEl.classList.add('is-error');
+          passwordInput.focus();
+          return;
+        }
+
+        const fallbackName = email.split('@')[0].replace(/[._-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+        const userRecord = {
+          name: mode === 'signup' && displayName ? displayName : fallbackName || 'Sage Member',
+          email,
+          signedInAt: new Date().toISOString(),
+          authMode: mode,
+          persistent: Boolean(rememberInput.checked)
+        };
+
+        try {
+          const serialized = JSON.stringify(userRecord);
+          localStorage.setItem('sage.user', serialized);
+          if (!rememberInput.checked) {
+            sessionStorage.setItem('sage.user', serialized);
+          }
+        } catch (_) {}
+
+        statusEl.classList.remove('is-error');
+        statusEl.textContent = mode === 'signup'
+          ? `Account ready for ${userRecord.email}. Redirecting to SageAI…`
+          : `Signed in as ${userRecord.email}. Redirecting to SageAI…`;
+
+        window.setTimeout(() => {
+          window.location.assign('app.html');
+        }, 450);
+      });
+    })();
+  </script>
+</body>
+</html>

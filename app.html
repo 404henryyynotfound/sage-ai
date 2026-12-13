@@ -40,8 +40,7 @@
       gap: 14px;
     }
     .sage-fallback-card {
-      border: 1px solid currentColor;
-      border-color: color-mix(in srgb, currentColor 16%, transparent);
+      border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
       border-radius: 16px;
       padding: 16px;
       background: color-mix(in srgb, currentColor 3%, transparent);
@@ -97,6 +96,70 @@
       display: block;
       opacity: 0.7;
       font-size: 0.78rem;
+    }
+    .sage-user-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 10px 5px 12px;
+      border-radius: 999px;
+      border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+      background: color-mix(in srgb, currentColor 4%, transparent);
+      font-size: 0.82rem;
+      font-weight: 550;
+    }
+    .sage-user-chip__dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #2f6f4e;
+    }
+    html[data-theme="dark"] .sage-user-chip__dot {
+      background: #52a67a;
+    }
+    .sage-signout-btn {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      opacity: 0.72;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 2px 6px;
+      border-radius: 999px;
+    }
+    .sage-signout-btn:hover {
+      opacity: 1;
+      background: color-mix(in srgb, currentColor 8%, transparent);
+    }
+    .account-slot__signed-in {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 12px;
+      border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+      font-size: 0.82rem;
+    }
+    .account-slot__meta {
+      min-width: 0;
+    }
+    .account-slot__name {
+      display: block;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .account-slot__email {
+      display: block;
+      font-size: 0.75rem;
+      opacity: 0.7;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
   </style>
 
@@ -241,23 +304,38 @@
 
         <div class="topbar__right">
 
-          <a
-            class="btn btn--quiet btn--sm"
-            href="https://sage-ai.surge.sh/auth.html"
-            data-signin
-            data-auth-link="signin"
-          >
-            Sign in
-          </a>
+          <div class="auth-actions" data-auth-actions>
+            <a
+              class="btn btn--quiet btn--sm"
+              href="https://sage-ai.surge.sh/auth.html"
+              data-signin
+              data-auth-link="signin"
+            >
+              Sign in
+            </a>
 
-          <a
-            class="btn btn--primary btn--sm"
-            href="https://sage-ai.surge.sh/auth.html?mode=signup"
-            data-signup
-            data-auth-link="signup"
-          >
-            Create account
-          </a>
+            <a
+              class="btn btn--primary btn--sm"
+              href="https://sage-ai.surge.sh/auth.html?mode=signup"
+              data-signup
+              data-auth-link="signup"
+            >
+              Create account
+            </a>
+          </div>
+
+          <div class="sage-user-chip" data-signed-in-badge hidden>
+            <span class="sage-user-chip__dot" aria-hidden="true"></span>
+            <span data-signed-in-name>Signed in</span>
+            <button
+              type="button"
+              class="sage-signout-btn"
+              data-signout
+              title="Sign out"
+            >
+              Sign out
+            </button>
+          </div>
 
           <button
             class="icon-btn"
@@ -444,7 +522,7 @@
 
   </div>
 
-  <!-- Auth forwarding, model picker popover, and view/UI fallback handler -->
+  <!-- Session detection, auth forwarding, model picker popover, and view/UI fallback handler -->
   <script>
     (function () {
       const AUTH_BASE = "https://sage-ai.surge.sh/auth.html";
@@ -455,6 +533,78 @@
         { id: "sage-spruce-3", short: "Spruce 3", name: "Sage Spruce 3", desc: "Patient multi-step & deep reasoning" },
         { id: "sage-code-1", short: "Code 1", name: "Sage Code 1", desc: "Code generation, refactors & debugging" }
       ];
+
+      function readSignedInUser() {
+        const keys = ["sage.user", "sage.session", "sage.auth"];
+        for (const store of [localStorage, sessionStorage]) {
+          for (const key of keys) {
+            try {
+              const raw = store.getItem(key);
+              if (!raw) continue;
+              const parsed = JSON.parse(raw);
+              if (parsed && (parsed.signedIn === true || parsed.email || parsed.name || parsed.user)) {
+                const u = parsed.user && typeof parsed.user === "object" ? parsed.user : parsed;
+                const display = u.name || u.displayName || (u.email ? u.email.split("@")[0] : "Member");
+                return { name: String(display), email: u.email ? String(u.email) : "" };
+              }
+            } catch (_) {}
+          }
+        }
+        return null;
+      }
+
+      function clearSignedInUser() {
+        for (const store of [localStorage, sessionStorage]) {
+          ["sage.user", "sage.session", "sage.auth"].forEach((k) => {
+            try { store.removeItem(k); } catch (_) {}
+          });
+        }
+      }
+
+      function syncAuthUI() {
+        const user = readSignedInUser();
+        const isSignedIn = Boolean(user);
+
+        document.querySelectorAll("[data-auth-actions]").forEach((box) => {
+          box.hidden = isSignedIn;
+        });
+
+        const topBadge = document.querySelector("[data-signed-in-badge]");
+        const topName = document.querySelector("[data-signed-in-name]");
+        if (topBadge) {
+          topBadge.hidden = !isSignedIn;
+          if (topName && user) {
+            topName.textContent = user.name;
+          }
+        }
+
+        const accountSlot = document.querySelector("[data-account]");
+        if (accountSlot) {
+          if (isSignedIn && user) {
+            const safeName = user.name.replace(/</g, "<").replace(/>/g, ">");
+            const safeEmail = user.email.replace(/</g, "<").replace(/>/g, ">");
+            accountSlot.innerHTML = `
+              <div class="account-slot__signed-in">
+                <div class="account-slot__meta">
+                  <span class="account-slot__name">${safeName}</span>
+                  ${safeEmail ? `<span class="account-slot__email">${safeEmail}</span>` : ""}
+                </div>
+                <button type="button" class="sage-signout-btn" data-signout>Sign out</button>
+              </div>
+            `;
+          } else {
+            accountSlot.innerHTML = `
+              <a
+                href="${AUTH_BASE}"
+                data-auth-link="signin"
+                class="account-slot__auth"
+              >
+                Sign in · Create account
+              </a>
+            `;
+          }
+        }
+      }
 
       let activeModel = MODELS.find((m) => m.id === (localStorage.getItem("sage.model") || "sage-oak-1")) || MODELS[1];
       let modelMenuEl = null;
@@ -553,10 +703,19 @@
         if (scrim) scrim.hidden = true;
       }
 
+      syncAuthUI();
       syncModelLabels();
       renderFallbackModelsGrid();
+      window.addEventListener("storage", syncAuthUI);
 
       document.addEventListener("click", (event) => {
+        if (event.target.closest("[data-signout]")) {
+          event.preventDefault();
+          clearSignedInUser();
+          syncAuthUI();
+          return;
+        }
+
         const authEl = event.target.closest("[data-auth-link], [data-signin], [data-signup]");
         if (authEl) {
           event.preventDefault();

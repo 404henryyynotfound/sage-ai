@@ -27,6 +27,16 @@ export const DEFAULT_SETTINGS = {
   showTips: true
 };
 
+function withWebLLMFields(model) {
+  const mlcId = model.webllmModel || model.webllmId || model.mlcId || DEFAULT_WEBLLM_MODEL;
+  return {
+    ...model,
+    webllmModel: mlcId,
+    webllmId: mlcId,
+    mlcId
+  };
+}
+
 /** Chat + code models mapped to WebLLM / MLC prebuilt model IDs. */
 export const MODELS = [
   {
@@ -194,7 +204,7 @@ export const MODELS = [
     persona: 'You are Sage Deep 1. Reason step by step in a short thinking section, then give the final answer. Keep the visible answer clean and decisive.',
     status: 'soon'
   }
-];
+].map(withWebLLMFields);
 
 /** Generation models render locally in the browser rather than via WebLLM text chat. */
 export const GENERATORS = [

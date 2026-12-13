@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#f5f7f4" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0d100e" media="(prefers-color-scheme: dark)">
   <title>SageAI — All you need is a what if.</title>
-  <meta name="description" content="A calm, local-first AI studio built on Ollama. Chat with Sage Neo, Oak and Spruce, write code with Sage Code, and grow ideas into images and motion — free, private and unlimited for conversation.">
+  <meta name="description" content="A calm, browser-local AI studio powered by WebLLM and WebGPU. Chat with Sage Neo, Oak and Spruce, write code with Sage Code, and grow ideas into images and motion — free, private and unlimited for conversation.">
   <meta name="author" content="SageAI">
   <link rel="canonical" href="https://sage-ai.surge.sh/">
   <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
@@ -17,14 +17,14 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="SageAI">
   <meta property="og:title" content="SageAI — All you need is a what if.">
-  <meta property="og:description" content="Local-first AI on Ollama. Three general minds, one for code, and a studio for images and motion. Free to start, private by default.">
+  <meta property="og:description" content="Browser-local AI with WebLLM and WebGPU. Three general minds, one for code, and a studio for images and motion. Free to start, private by default.">
   <meta property="og:url" content="https://sage-ai.surge.sh/">
   <meta property="og:image" content="https://sage-ai.surge.sh/assets/img/og-image.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="SageAI — All you need is a what if.">
-  <meta name="twitter:description" content="Local-first AI on Ollama. Chat, code, images and motion. Free to start.">
+  <meta name="twitter:description" content="Browser-local AI with WebLLM and WebGPU. Chat, code, images and motion. Free to start.">
   <meta name="twitter:image" content="https://sage-ai.surge.sh/assets/img/og-image.png">
   <link rel="stylesheet" href="assets/css/base.css">
   <link rel="stylesheet" href="assets/css/landing.css">
@@ -112,18 +112,18 @@
       <div class="hero__grid" aria-hidden="true"></div>
       <div class="wrap hero__inner">
         <div class="hero__copy">
-          <p class="eyebrow reveal"><span class="eyebrow__dot"></span> Free · Local-first · Built on Ollama</p>
+          <p class="eyebrow reveal"><span class="eyebrow__dot"></span> Free · Browser-local · WebLLM + WebGPU</p>
           <h1 class="display hero__title reveal" id="hero-title">All you need<br>is a <em>what if.</em></h1>
-          <p class="hero__lede reveal">A calm place to think out loud. Chat with three distinct minds, write code that runs, and grow ideas into images and motion — on your machine, on your terms.</p>
+          <p class="hero__lede reveal">A calm place to think out loud. Chat with three distinct minds, write code that runs, and grow ideas into images and motion — right in your browser, on your terms.</p>
 
           <div class="hero__actions reveal">
             <a class="btn btn--primary btn--lg" href="app.html">Start a conversation <svg aria-hidden="true"><use href="#i-arrow"></use></svg></a>
-            <a class="btn btn--quiet btn--lg" href="#run">Run it locally</a>
+            <a class="btn btn--quiet btn--lg" href="#run">How it runs</a>
           </div>
 
           <ul class="hero__meta reveal">
             <li><svg aria-hidden="true"><use href="#i-check"></use></svg> No API keys</li>
-            <li><svg aria-hidden="true"><use href="#i-check"></use></svg> Unlimited chat &amp; code</li>
+            <li><svg aria-hidden="true"><use href="#i-check"></use></svg> Unlimited chat & code</li>
             <li><svg aria-hidden="true"><use href="#i-check"></use></svg> Your data stays yours</li>
           </ul>
         </div>
@@ -133,7 +133,7 @@
             <div class="chat-mock__bar">
               <div class="chat-mock__lights" aria-hidden="true"><i></i><i></i><i></i></div>
               <span class="chat-mock__title">Sage Oak 1</span>
-              <span class="chat-mock__status"><i class="dot dot--pulse"></i> local</span>
+              <span class="chat-mock__status"><i class="dot dot--pulse"></i> webgpu</span>
             </div>
             <div class="chat-mock__body">
               <div class="bubble bubble--user">
@@ -205,7 +205,7 @@
               <div class="meter"><span>Depth</span><i style="--v:2"></i><i style="--v:2"></i><i></i><i></i><i></i></div>
             </div>
             <div class="model-card__foot">
-              <code>llama3.2:3b</code>
+              <code>Llama-3.2-1B · MLC</code>
               <a href="app.html?model=sage-neo-1a">Chat <svg aria-hidden="true"><use href="#i-arrow"></use></svg></a>
             </div>
             <span class="model-card__ribbon">Unlimited</span>
@@ -224,7 +224,7 @@
               <div class="meter"><span>Depth</span><i style="--v:3"></i><i style="--v:3"></i><i style="--v:3"></i><i></i><i></i></div>
             </div>
             <div class="model-card__foot">
-              <code>qwen2.5:7b</code>
+              <code>Llama-3.2-3B · MLC</code>
               <a href="app.html?model=sage-oak-1">Chat <svg aria-hidden="true"><use href="#i-arrow"></use></svg></a>
             </div>
             <span class="model-card__ribbon">Unlimited</span>
@@ -243,7 +243,7 @@
               <div class="meter"><span>Depth</span><i style="--v:5"></i><i style="--v:5"></i><i style="--v:5"></i><i style="--v:5"></i><i style="--v:5"></i></div>
             </div>
             <div class="model-card__foot">
-              <code>qwen2.5:14b</code>
+              <code>Qwen2.5-7B · MLC</code>
               <a href="app.html?model=sage-spruce-3">Chat <svg aria-hidden="true"><use href="#i-arrow"></use></svg></a>
             </div>
             <span class="model-card__ribbon">Unlimited</span>
@@ -251,18 +251,18 @@
 
           <article class="model-card reveal" data-kind="code" data-model="code">
             <div class="model-card__top">
-              <span class="model-glyph model-glyph--code" aria-hidden="true">&lt;/&gt;</span>
+              <span class="model-glyph model-glyph--code" aria-hidden="true"></></span>
               <span class="chip">Code</span>
             </div>
             <h3>Sage Code 1</h3>
             <p class="model-card__tag">Ship the thing.</p>
-            <p class="model-card__desc">Reads a repo, writes the patch, explains the failure. Tuned for generation, refactors, tests and honest review.</p>
+            <p class="model-card__desc">Reads code, writes the patch, explains the failure. Tuned for generation, refactors, tests and honest review.</p>
             <div class="meters" aria-hidden="true">
               <div class="meter"><span>Speed</span><i style="--v:4"></i><i style="--v:4"></i><i style="--v:4"></i><i style="--v:4"></i><i></i></div>
               <div class="meter"><span>Depth</span><i style="--v:4"></i><i style="--v:4"></i><i style="--v:4"></i><i style="--v:4"></i><i></i></div>
             </div>
             <div class="model-card__foot">
-              <code>qwen2.5-coder:7b</code>
+              <code>Qwen2.5-Coder-7B · MLC</code>
               <a href="app.html?model=sage-code-1">Code <svg aria-hidden="true"><use href="#i-arrow"></use></svg></a>
             </div>
             <span class="model-card__ribbon">Unlimited</span>
@@ -310,9 +310,9 @@
         <div class="also reveal">
           <p class="also__label">Also in the grove</p>
           <ul class="also__list">
-            <li><span class="also__dot"></span><b>Sage Vision 1</b><small>reads screenshots &amp; photos</small><span class="badge badge--muted">soon</span></li>
+            <li><span class="also__dot"></span><b>Sage Vision 1</b><small>reads screenshots & photos</small><span class="badge badge--muted">soon</span></li>
             <li><span class="also__dot"></span><b>Sage Deep 1</b><small>long-form reasoning traces</small><span class="badge badge--muted">soon</span></li>
-            <li><span class="also__dot"></span><b>Sage Draft 1</b><small>voice &amp; long-form writing</small><span class="badge badge--muted">soon</span></li>
+            <li><span class="also__dot"></span><b>Sage Draft 1</b><small>voice & long-form writing</small><span class="badge badge--muted">soon</span></li>
             <li><span class="also__dot"></span><b>Sage Swift 1</b><small>tiny, instant, on-device</small><span class="badge badge--muted">soon</span></li>
           </ul>
         </div>
@@ -329,7 +329,7 @@
 
           <div class="studio-features">
             <div><span class="feature-ico"><svg aria-hidden="true"><use href="#i-image"></use></svg></span><div><b>Six directions</b><small>Meadow, Dusk, Mist, Botanical, Mono, Riso</small></div></div>
-            <div><span class="feature-ico"><svg aria-hidden="true"><use href="#i-layers"></use></svg></span><div><b>Seeded &amp; repeatable</b><small>Same idea, same seed, same artwork</small></div></div>
+            <div><span class="feature-ico"><svg aria-hidden="true"><use href="#i-layers"></use></svg></span><div><b>Seeded & repeatable</b><small>Same idea, same seed, same artwork</small></div></div>
             <div><span class="feature-ico"><svg aria-hidden="true"><use href="#i-video"></use></svg></span><div><b>Motion, sparingly</b><small>3 loops a day — video is the heavy one</small></div></div>
           </div>
 
@@ -373,45 +373,45 @@
       <div class="wrap">
         <div class="run-head">
           <div class="section-head">
-            <p class="eyebrow"><span class="eyebrow__dot"></span> Three commands</p>
-            <h2 id="run-title">Up and running in a minute.</h2>
-            <p>SageAI is a static site. The intelligence lives in <a class="inline-link" href="https://ollama.com" rel="noopener">Ollama</a> on your machine — no keys, no billing, no queue.</p>
+            <p class="eyebrow"><span class="eyebrow__dot"></span> Browser-first runtime</p>
+            <h2 id="run-title">Up and running in your browser.</h2>
+            <p>SageAI is a static site powered by <strong>@mlc-ai/web-llm</strong> and <strong>WebGPU</strong> — no local server, no API keys, no billing, no queue.</p>
           </div>
-          <a class="btn btn--quiet" href="README.md">Read the setup guide <svg aria-hidden="true"><use href="#i-arrow-up"></use></svg></a>
+          <a class="btn btn--quiet" href="README.md">Read the guide <svg aria-hidden="true"><use href="#i-arrow-up"></use></svg></a>
         </div>
 
         <div class="run-grid">
           <ol class="steps">
             <li class="step">
               <span class="step__num">01</span>
-              <div><h3>Install Ollama</h3><p>One binary for macOS, Linux and Windows. It runs quietly in the background.</p></div>
+              <div><h3>Open in a WebGPU browser</h3><p>Use a browser with WebGPU enabled so weights can run directly on your device's GPU.</p></div>
             </li>
             <li class="step">
               <span class="step__num">02</span>
-              <div><h3>Pull a mind</h3><p>Start with Neo for speed, Oak for balance, Spruce when it matters. Pull all three and switch mid-thought.</p></div>
+              <div><h3>Pick a Sage mind</h3><p>Start with Neo 1A for speed, Oak 1 for balance, or Spruce 3 for deeper reasoning — switch any time.</p></div>
             </li>
             <li class="step">
               <span class="step__num">03</span>
-              <div><h3>Open Sage</h3><p>Allow this origin once, then chat with no limits. Images and motion render in the browser and need no model at all.</p></div>
+              <div><h3>Cache once, chat freely</h3><p>Model shards download into browser storage on first load; later visits reuse your cache with unlimited chat and code.</p></div>
             </li>
           </ol>
 
           <div class="code-card">
             <div class="code-card__bar">
-              <span><svg aria-hidden="true"><use href="#i-terminal"></use></svg> terminal</span>
+              <span><svg aria-hidden="true"><use href="#i-terminal"></use></svg> webllm runtime</span>
               <button class="copy-btn" type="button" data-copy-target="#setupCode"><svg aria-hidden="true"><use href="#i-copy"></use></svg> Copy</button>
             </div>
-            <pre id="setupCode"><code><span class="tok-com"># 1 — install Ollama</span>
-curl -fsSL https://ollama.com/install.sh | sh
+            <pre id="setupCode"><code><span class="tok-com">// Powered by @mlc-ai/web-llm + WebGPU</span>
+import { CreateMLCEngine } from 'https://esm.run/@mlc-ai/web-llm';
 
-<span class="tok-com"># 2 — pull a Sage mind (or all of them)</span>
-ollama pull llama3.2:3b      <span class="tok-com"># Neo 1A</span>
-ollama pull qwen2.5:7b       <span class="tok-com"># Oak 1</span>
-ollama pull qwen2.5:14b      <span class="tok-com"># Spruce 3</span>
-ollama pull qwen2.5-coder:7b <span class="tok-com"># Code 1</span>
+const engine = await CreateMLCEngine(
+  'Llama-3.2-3B-Instruct-q4f32_1-MLC'
+);
 
-<span class="tok-com"># 3 — let the browser connect</span>
-OLLAMA_ORIGINS=https://sage-ai.surge.sh ollama serve</code></pre>
+const reply = await engine.chat.completions.create({
+  messages: [{ role: 'user', content: 'Hello from WebGPU' }],
+  stream: true
+});</code></pre>
             <div class="code-card__foot">
               <span class="dot dot--pulse"></span>
               <span>No account needed to start. Sign up later for higher studio limits.</span>
@@ -421,7 +421,7 @@ OLLAMA_ORIGINS=https://sage-ai.surge.sh ollama serve</code></pre>
 
         <div class="run-note">
           <svg aria-hidden="true"><use href="#i-shield"></use></svg>
-          <p><b>Privacy is the architecture.</b> Conversations and generated files live in your browser's own storage. SageAI has no server to send them to — even if we wanted them.</p>
+          <p><b>Privacy is the architecture.</b> Conversations, cached weights and generated files live in your browser's own storage. SageAI has no server to send them to — even if we wanted them.</p>
         </div>
       </div>
     </section>
@@ -430,189 +430,12 @@ OLLAMA_ORIGINS=https://sage-ai.surge.sh ollama serve</code></pre>
     <section class="section section--features" id="features" aria-labelledby="features-title">
       <div class="wrap">
         <div class="section-head section-head--center">
-          <p class="eyebrow"><span class="eyebrow__dot"></span> Small, considered things</p>
-          <h2 id="features-title">Built to stay out of the way.</h2>
-          <p>Every detail is here because it earns its place. Nothing is watching you, and nothing is for sale.</p>
-        </div>
-
-        <div class="feature-grid">
-          <article class="feature reveal">
-            <span class="feature__ico"><svg aria-hidden="true"><use href="#i-lock"></use></svg></span>
-            <h3>Local by default</h3>
-            <p>Models run on your hardware. Chats and art stay in your browser. The only outbound request is to the Ollama host you choose.</p>
-          </article>
-          <article class="feature reveal">
-            <span class="feature__ico"><svg aria-hidden="true"><use href="#i-zap"></use></svg></span>
-            <h3>Streaming, not waiting</h3>
-            <p>Answers arrive token by token, with a stop button that actually stops. Switch models mid-conversation without losing the thread.</p>
-          </article>
-          <article class="feature reveal">
-            <span class="feature__ico"><svg aria-hidden="true"><use href="#i-code"></use></svg></span>
-            <h3>Code you can lift</h3>
-            <p>Fenced blocks, syntax colour, one-click copy and a plain-language explain button. Sage Code is unlimited, always.</p>
-          </article>
-          <article class="feature reveal">
-            <span class="feature__ico"><svg aria-hidden="true"><use href="#i-image"></use></svg></span>
-            <h3>A studio, not a slot machine</h3>
-            <p>Six art directions, visible seeds and honest daily limits. Download a PNG at full resolution — no watermark, no upsell.</p>
-          </article>
-          <article class="feature reveal">
-            <span class="feature__ico"><svg aria-hidden="true"><use href="#i-sun"></use></svg></span>
-            <h3>Light that respects the room</h3>
-            <p>Light, dark or automatic. Four sage-family accents. Type that scales. Reduced motion honoured, not overridden.</p>
-          </article>
-          <article class="feature reveal">
-            <span class="feature__ico"><svg aria-hidden="true"><use href="#i-keyboard"></use></svg></span>
-            <h3>Keyboard-first</h3>
-            <p>A command palette on <span class="kbd">⌘K</span>, prompt library on <span class="kbd">⌘/</span>, and shortcuts for everything that matters.</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- ================= PRICING ================= -->
-    <section class="section section--pricing" id="pricing" aria-labelledby="pricing-title">
-      <div class="wrap">
-        <div class="section-head section-head--center">
-          <p class="eyebrow"><span class="eyebrow__dot"></span> Free, honestly</p>
-          <h2 id="pricing-title">Conversation should not have a meter.</h2>
-          <p>You bring the model. We bring the room. Chat and code are unlimited on every plan — the only limits are on heavy generation.</p>
-        </div>
-
-        <div class="price-grid">
-          <article class="price-card price-card--main reveal">
-            <div class="price-card__head">
-              <div>
-                <p class="price-card__name">SageAI Free</p>
-                <p class="price-card__sub">Everything you need to think.</p>
-              </div>
-              <span class="badge">Current</span>
-            </div>
-            <p class="price"><span class="price__amt">$0</span><span class="price__per">forever</span></p>
-            <ul class="price-list">
-              <li><svg aria-hidden="true"><use href="#i-check"></use></svg><span><b>Unlimited</b> chat — Neo 1A, Oak 1, Spruce 3</span></li>
-              <li><svg aria-hidden="true"><use href="#i-check"></use></svg><span><b>Unlimited</b> Sage Code 1 for generation &amp; review</span></li>
-              <li><svg aria-hidden="true"><use href="#i-check"></use></svg><span><b>24 images</b> a day with Sage Seed 1</span></li>
-              <li><svg aria-hidden="true"><use href="#i-check"></use></svg><span><b>3 video loops</b> a day with Sage Seed 1V</span></li>
-              <li><svg aria-hidden="true"><use href="#i-check"></use></svg><span>Local account, cloud-free by design</span></li>
-              <li><svg aria-hidden="true"><use href="#i-check"></use></svg><span>Export everything, any time</span></li>
-            </ul>
-            <a class="btn btn--primary btn--block" href="app.html?signup=1">Create a free account <svg aria-hidden="true"><use href="#i-arrow"></use></svg></a>
-            <p class="price-card__fine">No card. No email verification. Your account is a key on this device.</p>
-          </article>
-
-          <aside class="price-side">
-            <div class="price-side__card reveal">
-              <span class="feature__ico"><svg aria-hidden="true"><use href="#i-cpu"></use></svg></span>
-              <h3>Bring your own compute</h3>
-              <p>SageAI never bills you for tokens because it never sees them. Your GPU, your rules — a laptop is enough for Neo.</p>
-              <a class="text-link" href="#run">See the setup <svg aria-hidden="true"><use href="#i-arrow"></use></svg></a>
-            </div>
-            <div class="price-side__card price-side__card--soon reveal">
-              <div class="row gap-8"><span class="badge badge--warn">Coming</span><span class="muted" style="font-size:.78rem">Pro</span></div>
-              <h3>More room, eventually.</h3>
-              <p>Bigger studio quotas, hosted models for low-power machines, and shared spaces for teams. No date promised.</p>
-              <a class="text-link" href="app.html#settings">Join from settings <svg aria-hidden="true"><use href="#i-arrow"></use></svg></a>
-            </div>
-          </aside>
-        </div>
-      </div>
-    </section>
-
-    <!-- ================= FAQ ================= -->
-    <section class="section section--faq" id="faq" aria-labelledby="faq-title">
-      <div class="wrap faq-layout">
-        <div class="section-head faq-head">
-          <p class="eyebrow"><span class="eyebrow__dot"></span> Questions</p>
-          <h2 id="faq-title">The honest answers.</h2>
-          <p>Still curious? The <a class="inline-link" href="https://github.com/404henryyynotfound/sage-ai" rel="noopener">repository</a> is the source of truth.</p>
-        </div>
-
-        <div class="faq-list">
-          <details class="faq" open>
-            <summary>Do I need an account? <span class="faq__plus" aria-hidden="true"></span></summary>
-            <p>No. You can chat as a guest immediately. A free local account adds a name, an avatar, higher studio quotas and a place to keep your preferences. It is stored on this device — not on a server.</p>
-          </details>
-          <details class="faq">
-            <summary>Does it really cost nothing? <span class="faq__plus" aria-hidden="true"></span></summary>
-            <p>SageAI itself is free and static. The only cost is the electricity your machine uses to run the model. There are no API keys, subscriptions or hidden token meters. Chat and code have no usage limits at all.</p>
-          </details>
-          <details class="faq">
-            <summary>Where do my conversations go? <span class="faq__plus" aria-hidden="true"></span></summary>
-            <p>Into your browser's local storage, and from there to the Ollama endpoint you configure — usually <code>http://localhost:11434</code>. There is no SageAI backend. Clear your browser data and it is gone.</p>
-          </details>
-          <details class="faq">
-            <summary>Why are images and video limited? <span class="faq__plus" aria-hidden="true"></span></summary>
-            <p>Rendering is the genuinely expensive part, especially motion. Free accounts get 24 images and 3 loops a day; guests get a smaller taste. The limit resets at midnight local time and is enforced in the app.</p>
-          </details>
-          <details class="faq">
-            <summary>Does it work offline? <span class="faq__plus" aria-hidden="true"></span></summary>
-            <p>Once the page is loaded, yes. Ollama and the Studio both run locally, so a dropped connection changes nothing. Only the landing page itself needs the network the first time.</p>
-          </details>
-          <details class="faq">
-            <summary>Can I use a different model? <span class="faq__plus" aria-hidden="true"></span></summary>
-            <p>Yes. Sage names are recommendations, not locks. Point a Sage model at any Ollama tag in Settings, or type a custom model name in the picker. The catalog simply picks the best installed match.</p>
-          </details>
-          <details class="faq">
-            <summary>Is there a mobile app? <span class="faq__plus" aria-hidden="true"></span></summary>
-            <p>No native app yet. The site is responsive and works on a phone browser, but the model still has to run somewhere reachable on your network. Add it to your home screen for a full-screen feel.</p>
-          </details>
-        </div>
-      </div>
-    </section>
-
-    <!-- ================= CTA ================= -->
-    <section class="cta" aria-labelledby="cta-title">
-      <div class="wrap cta__inner">
-        <div class="cta__mark" aria-hidden="true"><img src="assets/img/logo-mark.svg" alt="" width="56" height="56"></div>
-        <h2 class="display" id="cta-title">All you need is a <em>what if.</em></h2>
-        <p>No key. No card. No queue. Just a thought and somewhere to put it.</p>
-        <div class="cta__actions">
-          <a class="btn btn--primary btn--lg" href="app.html">Open SageAI <svg aria-hidden="true"><use href="#i-arrow"></use></svg></a>
-          <a class="btn btn--quiet btn--lg" href="app.html?signup=1">Create a free account</a>
+          <p class="eyebrow"><span class="eyebrow__dot"></span> Built for calm work</p>
+          <h2 id="features-title">Everything stays right where you left it.</h2>
+          <p>Local-first storage, keyboard shortcuts, and model switching without leaving your flow.</p>
         </div>
       </div>
     </section>
   </main>
-
-  <footer class="site-footer">
-    <div class="wrap footer-grid">
-      <div class="footer-brand">
-        <a class="brand" href="#top" aria-label="SageAI home">
-          <img src="assets/img/logo-mark.svg" alt="" width="28" height="28">
-          <span class="brand__name">Sage<em>AI</em></span>
-        </a>
-        <p class="footer-motto">All you need is a what if.</p>
-        <p class="footer-note">A small, local-first AI studio. Built with Ollama, plain HTML and a lot of tea.</p>
-        <span class="footer-status"><i class="dot dot--pulse"></i> All systems local</span>
-      </div>
-      <nav class="footer-col" aria-label="Product">
-        <h3>Product</h3>
-        <a href="#models">Models</a>
-        <a href="app.html">Chat</a>
-        <a href="app.html#studio">Studio</a>
-        <a href="#pricing">Pricing</a>
-      </nav>
-      <nav class="footer-col" aria-label="Resources">
-        <h3>Resources</h3>
-        <a href="#run">Setup</a>
-        <a href="README.md">Documentation</a>
-        <a href="https://ollama.com/library" rel="noopener">Ollama library</a>
-        <a href="https://github.com/404henryyynotfound/sage-ai/issues" rel="noopener">Report an issue</a>
-      </nav>
-      <nav class="footer-col" aria-label="Elsewhere">
-        <h3>Elsewhere</h3>
-        <a href="https://github.com/404henryyynotfound/sage-ai" rel="noopener">GitHub</a>
-        <a href="https://sage-ai.surge.sh" rel="noopener">sage-ai.surge.sh</a>
-        <a href="https://ollama.com" rel="noopener">Ollama</a>
-      </nav>
-    </div>
-    <div class="wrap footer-base">
-      <span>© <span data-year>2026</span> SageAI. Grown, not funded.</span>
-      <span class="footer-base__right"><span class="mono">v1.0.0</span> · made for curious machines</span>
-    </div>
-  </footer>
-
-  <div class="toasts" data-toasts aria-live="polite" aria-atomic="false"></div>
 </body>
 </html>

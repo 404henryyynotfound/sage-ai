@@ -17,57 +17,58 @@
   <link rel="stylesheet" href="assets/css/app.css">
 </head>
 
-<body>
+<body class="app-body">
 
-  <!-- Application root -->
   <div id="app" class="app-shell">
 
     <!-- Sidebar -->
     <aside class="sidebar" data-sidebar>
 
-      <div class="sidebar__brand">
-        <a href="index.html" aria-label="SageAI home">
+      <div class="sidebar__top">
+        <a class="brand" href="index.html" aria-label="SageAI home">
           <img
             src="assets/img/logo-mark.svg"
             alt="SageAI"
-            width="36"
-            height="36"
+            width="27"
+            height="27"
           >
-          <span>SageAI</span>
+          <span class="brand__name">SageAI</span>
         </a>
       </div>
 
       <button
-        class="btn btn--primary btn--block"
+        class="new-chat"
         type="button"
         data-new-chat
       >
-        + New conversation
+        <span>+ New conversation</span>
+        <span class="new-chat__key">⌘⇧O</span>
       </button>
 
-      <nav class="sidebar__nav" aria-label="Workspace views">
-        <button type="button" class="nav-item is-active" data-nav="chat">
-          Chat
+      <nav class="side-nav" aria-label="Workspace views">
+        <button type="button" class="side-nav__item is-active" data-nav="chat">
+          <span>Chat</span>
         </button>
 
-        <button type="button" class="nav-item" data-nav="studio">
-          Studio
+        <button type="button" class="side-nav__item" data-nav="studio">
+          <span>Studio</span>
         </button>
 
-        <button type="button" class="nav-item" data-nav="models">
-          Models
+        <button type="button" class="side-nav__item" data-nav="models">
+          <span>Models</span>
         </button>
 
-        <button type="button" class="nav-item" data-nav="settings">
-          Settings
+        <button type="button" class="side-nav__item" data-nav="settings">
+          <span>Settings</span>
         </button>
       </nav>
 
       <div class="sidebar__section">
-        <div class="sidebar__section-head">
+        <div class="sidebar__label">
           <span>Conversations</span>
 
           <button
+            class="sidebar__clear"
             type="button"
             data-clear-chats
             aria-label="Clear conversations"
@@ -93,14 +94,14 @@
     <!-- Mobile overlay -->
     <div class="scrim" data-scrim hidden></div>
 
-    <!-- Main application -->
-    <main class="app-main">
+    <!-- Workspace -->
+    <div class="workspace">
 
       <!-- Top navigation -->
       <header class="topbar">
 
         <button
-          class="icon-btn"
+          class="icon-btn topbar__menu"
           type="button"
           data-sidebar-toggle
           aria-label="Toggle sidebar"
@@ -108,22 +109,13 @@
           ☰
         </button>
 
-        <div class="topbar__breadcrumb">
-          <span>SageAI</span>
-          <span>/</span>
-          <span data-crumb-chat>New conversation</span>
+        <div class="topbar__title">
+          <span class="topbar__view" data-crumb-view>Chat</span>
+          <span class="topbar__sep">/</span>
+          <span class="topbar__chat" data-crumb-chat>New conversation</span>
         </div>
 
-        <div class="topbar__actions">
-
-          <button
-            class="pill-btn"
-            type="button"
-            data-model-picker
-            aria-label="Select model"
-          >
-            <span data-model-name>Oak 1</span>
-          </button>
+        <div class="topbar__right">
 
           <button
             class="icon-btn"
@@ -132,11 +124,11 @@
             aria-label="Conversation persona"
             title="Persona"
           >
-            <span data-persona-note></span>
+            <span class="persona-flag" data-persona-note></span>
           </button>
 
           <button
-            class="icon-btn"
+            class="icon-btn theme-toggle"
             type="button"
             data-theme-toggle
             aria-label="Switch theme"
@@ -145,7 +137,7 @@
           </button>
 
           <button
-            class="connection-pill"
+            class="status-pill"
             type="button"
             data-connection
           >
@@ -156,72 +148,91 @@
         </div>
       </header>
 
-      <!-- Chat view -->
-      <section class="view-pane" data-view="chat">
+      <!-- Main views -->
+      <main class="main">
 
-        <div class="chat-shell">
+        <!-- Chat view -->
+        <section class="view view--chat" data-view="chat">
+          <div class="chat">
 
-          <div class="chat-status-bar">
-            <span data-mode-hint>Checking WebGPU…</span>
-            <span data-quota-hint></span>
-          </div>
+            <div class="chat__scroll" data-chat-scroll>
+              <div class="chat__empty" data-chat-empty></div>
+              <div class="messages" data-messages></div>
+              <div class="chat__anchor" data-chat-anchor></div>
+            </div>
 
-          <div class="chat-scroll" data-chat-scroll>
-            <div class="chat-empty" data-chat-empty></div>
-            <div class="messages" data-messages></div>
-            <div data-chat-anchor></div>
-          </div>
+            <div class="composer-dock">
+              <div class="composer" data-composer>
 
-          <div class="composer" data-composer>
+                <div class="attachments" data-attachments></div>
 
-            <div class="composer__attachments" data-attachments></div>
+                <textarea
+                  class="composer__input"
+                  data-composer-input
+                  placeholder="Ask SageAI anything…"
+                  rows="1"
+                ></textarea>
 
-            <textarea
-              class="composer__input"
-              data-composer-input
-              placeholder="Ask SageAI anything…"
-              rows="1"
-            ></textarea>
+                <div class="composer__bar">
+                  <div class="composer__tools">
+                    <input type="file" accept="image/*" multiple hidden data-file-input>
+                    <button class="icon-btn icon-btn--sm" type="button" data-attach aria-label="Attach image" title="Attach image">+</button>
 
-            <div class="composer__toolbar">
-              <div class="composer__left">
-                <input type="file" accept="image/*" multiple hidden data-file-input>
-                <button class="icon-btn icon-btn--sm" type="button" data-attach aria-label="Attach image" title="Attach image">+</button>
-                <span class="token-hint" data-token-hint></span>
+                    <button
+                      class="model-pill"
+                      type="button"
+                      data-model-picker
+                      aria-label="Select model"
+                    >
+                      <img src="assets/img/logo-mark.svg" alt="" width="13" height="13">
+                      <span data-model-name>Oak 1</span>
+                    </button>
+                  </div>
+
+                  <div class="composer__send">
+                    <span class="composer__count" data-token-hint></span>
+                    <button
+                      class="send-btn"
+                      type="button"
+                      data-send
+                      aria-label="Send message"
+                      title="Send"
+                    >
+                      <span class="send-btn__send">↑</span>
+                      <span class="send-btn__stop">■</span>
+                    </button>
+                  </div>
+                </div>
+
               </div>
 
-              <button
-                class="btn btn--primary"
-                type="button"
-                data-send
-                aria-label="Send message"
-              >
-                Send
-              </button>
+              <div class="composer-foot">
+                <span class="composer-foot__mode" data-mode-hint>Checking WebGPU…</span>
+                <span class="composer-foot__right" data-quota-hint></span>
+              </div>
             </div>
 
           </div>
+        </section>
 
-        </div>
+        <!-- Studio view -->
+        <section class="view" data-view="studio" hidden>
+          <div class="page" id="studio-root" data-studio-root></div>
+        </section>
 
-      </section>
+        <!-- Models view -->
+        <section class="view" data-view="models" hidden>
+          <div class="page" id="models-root" data-models-root></div>
+        </section>
 
-      <!-- Studio view -->
-      <section class="view-pane" data-view="studio" hidden>
-        <div id="studio-root" data-studio-root></div>
-      </section>
+        <!-- Settings view -->
+        <section class="view" data-view="settings" hidden>
+          <div class="page page--narrow" id="settings-root" data-settings-root></div>
+        </section>
 
-      <!-- Models view -->
-      <section class="view-pane" data-view="models" hidden>
-        <div id="models-root" data-models-root></div>
-      </section>
+      </main>
 
-      <!-- Settings view -->
-      <section class="view-pane" data-view="settings" hidden>
-        <div id="settings-root" data-settings-root></div>
-      </section>
-
-    </main>
+    </div>
 
   </div>
 

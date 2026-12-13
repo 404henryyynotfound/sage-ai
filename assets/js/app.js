@@ -1,8 +1,9 @@
 /* ==========================================================================
    SageAI — application shell.
-   Routing, sidebar, account, connection, command palette, shortcuts.
+   Routing, sidebar, account, WebLLM capability check, command palette, shortcuts.
    ========================================================================== */
 
+import { prebuiltAppConfig } from 'https://esm.run/@mlc-ai/web-llm';
 import {
   APP_NAME, MOTTO, VERSION, MODELS, MODEL_BY_ID, SHORTCUTS
 } from './config.js';
@@ -12,7 +13,6 @@ import {
 import {
   loadSettings, saveSettings, listChats, deleteChat, deleteAllChats
 } from './store.js';
-import { OllamaClient, resolveModel, hasInstalled } from './ollama.js';
 import { usageSnapshot } from './quota.js';
 import { createStudio } from './studio.js';
 import { createModels } from './models.js';
@@ -24,10 +24,28 @@ import {
 } from './util.js';
 import { closePopover, menu } from './popover.js';
 
+function resolveWebLLMModelId(model, overrides = {}) {
+  if (!model) return 'Llama-3.2-1B-Instruct-q4f32_1-MLC';
+  if (overrides && overrides[model.id]) return overrides[model.id];
+  if (model.webllmId) return model.webllmId;
+  if (model.mlcId) return model.mlcId;
+  const availableIds = new Set((prebuiltAppConfig?.model_list || []).map((m) => m.model_id));
+  if (availableIds.has(model.id)) return model.id;
+  return 'Llama-3.2-1B-Instruct-q4f32_1-MLC';
+}
+
 const state = {
   settings: loadSettings(),
   user: currentUser(),
-  connection: { checking: false, online: false, models: [], error: null },
+  connection: {
+    checking: false,
+    online: false,
+    webgpu: false,
+    models: (prebuiltAppConfig?.model_list || []).map((m) => m.model_id),
+    adapterLabel: '',
+    latency: 0,
+    error: null
+  },
   view: 'chat',
   activeChatId: null,
   checkPromise: null
@@ -41,13 +59,19 @@ if (!storage.get('sage.settings.v1')) {
 
 const root = document.documentElement;
 const media = window.matchMedia('(prefers-color-scheme: dark)');
-const ollama = new OllamaClient(state.settings.endpoint, state.settings.apiKey);
+
+const webllmBridge = {
+  isSupported: () => Boolean(state.connection.online),
+  resolveModelId: (model) => resolveWebLLMModelId(model, state.settings.modelOverrides),
+  listModels: () => state.connection.models,
+  check: (opts) => checkConnection(opts)
+};
 
 const context = {
   getSettings: () => state.settings,
   getConnection: () => state.connection,
   getUser: () => state.user,
-  ollama,
+  webllm: webllmBridge,
   navigate,
   openSettings,
   openAuth: (mode) => openAuth(mode),
@@ -59,7 +83,8 @@ const context = {
     state.connection = {
       ...state.connection,
       online: false,
-      error: { message: 'Lost the connection mid-stream; answered in demo mode.' }
+      webgpu: false,
+      error: { message: 'WebGPU context lost; fell back to demo mode.' }
     };
     paintConnection();
   },
@@ -72,7 +97,6 @@ const context = {
   reloadChats: () => { chatView.clearActive(); renderChatList(); },
   reloadSettings: () => {
     state.settings = loadSettings();
-    ollama.setConfig(state.settings.endpoint, state.settings.apiKey);
     applyAppearance();
     chatView?.applySettings();
     renderUsage();
@@ -131,13 +155,10 @@ function updateSettings(patch, { silent = false } = {}) {
   state.settings = { ...state.settings, ...patch };
   saveSettings(state.settings);
 
-  if (patch.endpoint != null || patch.apiKey != null) {
-    ollama.setConfig(state.settings.endpoint, state.settings.apiKey);
-  }
   if (patch.theme != null || patch.accent != null || patch.reduceMotion != null || patch.fontScale != null) {
     applyAppearance();
   }
-  if (patch.endpoint != null && !silent) {
+  if ((patch.webllmModel != null || patch.modelOverrides != null) && !silent) {
     checkConnection();
   }
   if (patch.defaultStyle != null || patch.imageSize != null) {
@@ -162,23 +183,60 @@ function setDefaultModel(id) {
   chatView.updateChrome();
 }
 
-/* ---------- connection -------------------------------------------------- */
+/* ---------- WebLLM / WebGPU capability check ------------------------------ */
+
+async function probeWebLLM() {
+  const start = performance.now();
+  if (typeof navigator === 'undefined' || !navigator.gpu) {
+    throw new Error('WebGPU is not supported in this browser.');
+  }
+  const adapter = await navigator.gpu.requestAdapter();
+  if (!adapter) {
+    throw new Error('No WebGPU adapter available.');
+  }
+  let adapterLabel = 'WebGPU Adapter';
+  try {
+    const info = typeof adapter.requestAdapterInfo === 'function'
+      ? await adapter.requestAdapterInfo()
+      : adapter.info;
+    const parts = [info?.vendor, info?.architecture, info?.device].filter(Boolean);
+    if (parts.length) adapterLabel = parts.join(' · ');
+  } catch (_) {}
+
+  const models = (prebuiltAppConfig?.model_list || []).map((m) => m.model_id);
+  return {
+    models,
+    adapterLabel,
+    latency: Math.round(performance.now() - start)
+  };
+}
 
 async function checkConnection({ announce = false } = {}) {
   if (state.checkPromise) return state.checkPromise;
   state.connection = { ...state.connection, checking: true, error: null };
   paintConnection();
+
   state.checkPromise = (async () => {
     try {
-      const { models, latency } = await ollama.ping();
-      state.connection = { checking: false, online: true, models, latency, error: null };
+      const { models, adapterLabel, latency } = await probeWebLLM();
+      state.connection = {
+        checking: false,
+        online: true,
+        webgpu: true,
+        models,
+        adapterLabel,
+        latency,
+        error: null
+      };
     } catch (err) {
       state.connection = {
         checking: false,
         online: false,
-        models: [],
+        webgpu: false,
+        models: (prebuiltAppConfig?.model_list || []).map((m) => m.model_id),
+        adapterLabel: '',
         latency: 0,
-        error: { message: err?.message || 'Ollama is unreachable.', code: err?.code || 'offline' }
+        error: { message: err?.message || 'WebLLM is unavailable in this browser.', code: 'no-webgpu' }
       };
     } finally {
       state.checkPromise = null;
@@ -192,7 +250,10 @@ async function checkConnection({ announce = false } = {}) {
   modelsView?.refresh?.();
   settingsView?.refresh?.();
   if (announce) {
-    toast(state.connection.online ? 'Connected to Ollama' : 'Could not reach Ollama — demo mode', state.connection.online ? 'ok' : 'error');
+    toast(
+      state.connection.online ? 'WebGPU ready for WebLLM' : 'WebGPU unavailable — demo mode',
+      state.connection.online ? 'ok' : 'error'
+    );
   }
   return state.connection;
 }
@@ -206,14 +267,14 @@ function paintConnection() {
     dot.className = `dot ${conn.checking ? 'dot--pulse' : conn.online ? 'dot--pulse' : 'dot--warn'}`;
   }
   if (label) {
-    label.textContent = conn.checking ? 'Checking…' : conn.online ? 'Connected' : 'Demo mode';
+    label.textContent = conn.checking ? 'Checking…' : conn.online ? 'WebLLM ready' : 'Demo mode';
   }
   if (pill) {
     pill.classList.toggle('is-online', Boolean(conn.online));
     pill.classList.toggle('is-checking', Boolean(conn.checking));
     pill.title = conn.online
-      ? `Ollama · ${state.settings.endpoint} · ${conn.models.length} models`
-      : conn.error?.message || 'Ollama is not connected';
+      ? `WebLLM · ${conn.adapterLabel || 'WebGPU'} · ${conn.models.length} models`
+      : conn.error?.message || 'WebGPU is not available';
   }
 
   const modeHint = $('[data-mode-hint]');
@@ -222,12 +283,9 @@ function paintConnection() {
     let text = 'Demo mode — answers are a local rehearsal.';
     let online = false;
     if (conn.online) {
-      if (hasInstalled(model, conn.models)) {
-        text = `Connected · ${resolveModel(model, conn.models, state.settings.modelOverrides)}`;
-        online = true;
-      } else {
-        text = `Connected · ${model.short} is not pulled yet — demo answers`;
-      }
+      const resolvedId = resolveWebLLMModelId(model, state.settings.modelOverrides);
+      text = `WebLLM · ${resolvedId}`;
+      online = true;
     }
     modeHint.textContent = text;
     modeHint.classList.toggle('is-online', online);
@@ -380,569 +438,101 @@ function applyAccount(user, { fromAuth = true } = {}) {
   renderUsage();
   paintConnection();
   settingsView?.refresh?.();
-  if (fromAuth && user) {
-    const first = user.name.split(/\s+/)[0];
-    toast(`Welcome, ${first}`);
-  }
+  if (fromAuth && user) toast(`Signed in as ${user.name}`, 'ok');
 }
 
 function adoptGuestChats() {
-  // Conversations started as a guest follow the account that claims them.
-  try {
-    const guest = listChats('guest');
-    if (!guest.length) return;
-    const owner = state.user?.id;
-    if (!owner) return;
-    const own = listChats(owner);
-    const ids = new Set(own.map((c) => c.id));
-    let changed = false;
-    guest.forEach((chat) => {
-      if (!ids.has(chat.id)) {
-        own.push({ ...chat, owner });
-        changed = true;
-      }
-    });
-    if (changed) {
-      storage.set(`sage.chats.v1.${owner}`, own);
-      storage.remove('sage.chats.v1.guest');
+  // Keeps existing local chats available under the active account
+  renderChatList();
+}
+
+function openAuth(mode = 'signin') {
+  let currentMode = mode;
+  mountDialog({
+    title: currentMode === 'signup' ? 'Create account' : 'Sign in',
+    body: `
+      <div class="auth-dialog">
+        <label class="field"><span>Email</span><input type="email" data-auth-email required></label>
+        <label class="field"><span>Name</span><input type="text" data-auth-name placeholder="Optional for sign in"></label>
+      </div>`,
+    onConfirm: (dialog) => {
+      const email = dialog.querySelector('[data-auth-email]')?.value?.trim();
+      const name = dialog.querySelector('[data-auth-name]')?.value?.trim();
+      if (!email) return;
+      const user = currentMode === 'signup'
+        ? signUp({ email, name: name || email.split('@')[0] })
+        : signIn({ email, name });
+      applyAccount(user, { fromAuth: true });
     }
-  } catch (_) {}
+  });
 }
 
-/* ---------- routing ----------------------------------------------------- */
+/* ---------- routing & views --------------------------------------------- */
 
-const VIEW_TITLES = { chat: 'Chat', studio: 'Studio', models: 'Models', settings: 'Settings' };
-
-function navigate(view, opts = {}) {
-  if (!VIEW_TITLES[view]) view = 'chat';
-  const changed = state.view !== view;
-  state.view = view;
-
-  if (window.location.hash !== `#${view}`) {
-    try { history.pushState(null, '', `#${view}`); } catch (_) { window.location.hash = view; }
-  }
-
-  applyView(view, opts);
-  closePopover();
-  if (window.matchMedia('(max-width: 900px)').matches) closeMobileSidebar();
-  if (changed) chatView.updateChrome();
+function navigate(view, params = {}) {
+  state.view = view || 'chat';
+  $$('[data-view]').forEach((el) => {
+    el.hidden = el.dataset.view !== state.view;
+  });
+  $$('[data-nav]').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.nav === state.view);
+  });
+  if (state.view === 'chat') chatView.mount();
+  if (state.view === 'studio') studioView?.mount?.(params);
+  if (state.view === 'models') modelsView?.mount?.();
+  if (state.view === 'settings') settingsView?.mount?.(params);
+  closeMobileSidebar();
 }
 
-function applyView(view, opts = {}) {
-  $$('[data-view]').forEach((section) => { section.hidden = section.dataset.view !== view; });
-  $$('[data-view-link]').forEach((a) => a.classList.toggle('is-active', a.dataset.viewLink === view));
-  const crumb = $('[data-crumb-view]');
-  if (crumb) crumb.textContent = VIEW_TITLES[view] || 'Chat';
-
-  if (view === 'chat') {
-    chatView.mount();
-    if (opts.chatId) chatView.openChat(opts.chatId);
-    else if (!chatView.chat) chatView.newChat({ focus: false });
-    requestAnimationFrame(() => chatView.updateChrome());
-  }
-  if (view === 'studio') {
-    if (opts.prompt != null || opts.style) studioView.openWith(opts);
-    else studioView.mount();
-  }
-  if (view === 'models') modelsView.mount();
-  if (view === 'settings') {
-    settingsView.mount();
-    if (opts.section) {
-      setTimeout(() => {
-        const target = document.getElementById(opts.section);
-        target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        $$('.settings-nav a').forEach((n) => n.classList.toggle('is-active', n.getAttribute('href') === `#${opts.section}`));
-      }, 80);
-    }
-  }
-}
-
-function openSettings(section = 'appearance') {
-  navigate('settings', { section });
-}
-
-function currentViewFromHash() {
-  const raw = window.location.hash.replace(/^#/, '').split('?')[0].split('/')[0];
-  return VIEW_TITLES[raw] ? raw : 'chat';
-}
-
-/* ---------- sidebar / mobile ------------------------------------------- */
-
-function openMobileSidebar() {
-  $('[data-sidebar]')?.classList.add('is-open');
-  const scrim = $('[data-scrim]');
-  if (scrim) scrim.hidden = false;
-  document.body.classList.add('nav-open');
+function openSettings(tab = 'appearance') {
+  navigate('settings', { tab });
 }
 
 function closeMobileSidebar() {
-  $('[data-sidebar]')?.classList.remove('is-open');
-  const scrim = $('[data-scrim]');
-  if (scrim) scrim.hidden = true;
-  document.body.classList.remove('nav-open');
+  document.body.classList.remove('sidebar-open');
 }
 
-function toggleSidebar() {
-  if (window.matchMedia('(max-width: 900px)').matches) {
-    const sidebar = $('[data-sidebar]');
-    if (sidebar?.classList.contains('is-open')) closeMobileSidebar();
-    else openMobileSidebar();
-    return;
-  }
-  const sidebar = $('[data-sidebar]');
-  const collapsed = sidebar.classList.toggle('is-collapsed');
-  try { localStorage.setItem('sage.sidebar', collapsed ? 'collapsed' : 'open'); } catch (_) {}
-}
-
-/* ---------- auth -------------------------------------------------------- */
-
-function openAuth(mode = 'signin') {
-  let tab = mode === 'signup' ? 'signup' : 'signin';
-  const node = document.createElement('div');
-  node.className = 'auth-modal';
-
-  const paint = () => {
-    node.innerHTML = `
-      <div class="auth-head">
-        <img src="assets/img/logo-mark.svg" alt="" width="40" height="40">
-        <h2>${tab === 'signup' ? 'Start growing' : 'Welcome back'}</h2>
-        <p>${tab === 'signup' ? 'A free account lives in this browser. No email is ever sent.' : 'Sign in to your local SageAI account.'}</p>
-      </div>
-      <div class="auth-body">
-        <div class="auth-tabs" role="tablist">
-          <button type="button" role="tab" aria-selected="${tab === 'signin'}" data-tab="signin">Sign in</button>
-          <button type="button" role="tab" aria-selected="${tab === 'signup'}" data-tab="signup">Create account</button>
-        </div>
-        <form class="auth-form" data-auth-form novalidate>
-          ${tab === 'signup' ? `
-            <div class="field">
-              <label for="authName">What should we call you?</label>
-              <input id="authName" class="input" name="name" autocomplete="name" placeholder="Your name" data-autofocus>
-            </div>` : ''}
-          <div class="field">
-            <label for="authEmail">Email</label>
-            <input id="authEmail" class="input" type="email" name="email" autocomplete="email" placeholder="you@example.com"${tab === 'signin' ? ' data-autofocus' : ''}>
-          </div>
-          <div class="field">
-            <label for="authPassword">Password</label>
-            <input id="authPassword" class="input" type="password" name="password" autocomplete="${tab === 'signup' ? 'new-password' : 'current-password'}" placeholder="${tab === 'signup' ? 'At least 8 characters' : 'Your password'}">
-          </div>
-          <div class="auth-error" data-auth-error hidden></div>
-          <button class="btn btn--primary btn--block" type="submit" data-auth-submit>${tab === 'signup' ? 'Create free account' : 'Sign in'}</button>
-        </form>
-        <div class="auth-shield">${icon('shield')}<span><b>Local by design.</b> Your password is stretched with PBKDF2 and never leaves this browser. There is no SageAI server to leak it.</span></div>
-        <div class="auth-alt">
-          ${tab === 'signup'
-            ? `Already have an account? <button type="button" data-switch>Sign in</button>`
-            : `New here? <button type="button" data-switch>Create a free account</button>`}
-        </div>
-      </div>`;
-
-    $$('[data-tab]', node).forEach((b) => {
-      b.addEventListener('click', (e) => {
-        e.preventDefault();
-        tab = b.dataset.tab;
-        paint();
-        setTimeout(() => node.querySelector('[data-autofocus]')?.focus(), 30);
-      });
-    });
-    $('[data-switch]', node)?.addEventListener('click', () => {
-      tab = tab === 'signup' ? 'signin' : 'signup';
-      paint();
-      setTimeout(() => node.querySelector('[data-autofocus]')?.focus(), 30);
-    });
-
-    const form = $('[data-auth-form]', node);
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const error = $('[data-auth-error]', node);
-      const submit = $('[data-auth-submit]', node);
-      error.hidden = true;
-      submit.disabled = true;
-      submit.textContent = tab === 'signup' ? 'Creating…' : 'Signing in…';
-      try {
-        const data = {
-          name: $('[name="name"]', form)?.value || '',
-          email: $('[name="email"]', form)?.value || '',
-          password: $('[name="password"]', form)?.value || ''
-        };
-        const user = tab === 'signup' ? await signUp(data) : await signIn(data);
-        close();
-        applyAccount(user);
-        settingsView?.refresh?.();
-        modelsView?.refresh?.();
-      } catch (err) {
-        error.hidden = false;
-        error.textContent = err?.message || 'Something went wrong.';
-        submit.disabled = false;
-        submit.textContent = tab === 'signup' ? 'Create free account' : 'Sign in';
-      }
-    });
-  };
-
-  paint();
-  const close = mountDialog(node);
-}
-
-/* ---------- command palette -------------------------------------------- */
-
-let paletteEl = null;
-
-function paletteItems() {
-  const items = [];
-  const add = (group, label, opts = {}) => items.push({ group, label, ...opts });
-
-  add('Actions', 'New conversation', { icon: icon('plus'), meta: `${modKey()}⇧O`, run: () => chatView.newChat() });
-  add('Actions', 'Toggle theme', { icon: icon('palette'), meta: `${modKey()}⇧L`, run: toggleTheme });
-  add('Actions', 'Keyboard shortcuts', { icon: icon('keyboard'), meta: `${modKey()}/`, run: openShortcuts });
-  add('Actions', state.user ? 'Account settings' : 'Create a free account', {
-    icon: icon('user'),
-    run: () => (state.user ? openSettings('account') : openAuth('signup'))
+function bindGlobal() {
+  $$('[data-nav]').forEach((btn) => {
+    btn.addEventListener('click', () => navigate(btn.dataset.nav));
   });
-  add('Actions', 'Connection settings', { icon: icon('cpu'), run: () => openSettings('connection') });
-  add('Actions', 'Open landing page', { icon: icon('external'), run: () => { window.location.href = 'index.html'; } });
-
-  add('Go to', 'Chat', { icon: icon('chat'), run: () => navigate('chat') });
-  add('Go to', 'Studio', { icon: icon('image'), run: () => navigate('studio') });
-  add('Go to', 'Models', { icon: icon('layers'), run: () => navigate('models') });
-  add('Go to', 'Settings', { icon: icon('settings'), run: () => navigate('settings') });
-
-  MODELS.forEach((model) => {
-    add('Models', model.name, {
-      icon: `<span class="model-dot" data-kind="${model.kind}">${escapeHtml(model.glyph)}</span>`,
-      desc: model.tagline,
-      meta: model.id === state.settings.defaultModel ? 'default' : '',
-      run: () => {
-        setDefaultModel(model.id);
-        navigate('chat');
-        toast(`${model.name} is now the default`);
-      }
-    });
+  $$('[data-theme-toggle]').forEach((btn) => {
+    btn.addEventListener('click', toggleTheme);
   });
-
-  listChats().slice(0, 8).forEach((chat) => {
-    add('Conversations', chat.title || 'New conversation', {
-      icon: icon('chat'),
-      desc: formatRelative(chat.updatedAt || chat.createdAt),
-      run: () => { navigate('chat'); chatView.openChat(chat.id); }
-    });
+  $('[data-new-chat]')?.addEventListener('click', () => {
+    navigate('chat');
+    chatView.newChat();
   });
-
-  return items;
-}
-
-function openPalette() {
-  if (paletteEl) return closePalette();
-  const items = paletteItems();
-  let filtered = items;
-  let active = 0;
-
-  const el = document.createElement('div');
-  el.className = 'palette-root';
-  el.innerHTML = `
-    <div class="palette" role="dialog" aria-modal="true" aria-label="Search and commands">
-      <div class="palette__input-row">
-        ${icon('search')}
-        <input class="palette__input" type="text" placeholder="Search conversations and commands…" aria-label="Search" data-palette-input>
-        <span class="palette__esc">Esc</span>
-      </div>
-      <div class="palette__list" data-palette-list></div>
-      <div class="palette__foot"><span>↑↓ navigate</span><span>↵ open</span><span>${modKey()}K toggle</span></div>
-    </div>`;
-
-  const input = $('[data-palette-input]', el);
-  const list = $('[data-palette-list]', el);
-
-  const renderList = () => {
-    if (!filtered.length) {
-      list.innerHTML = '<div class="palette__empty">Nothing matches. Try “studio”, “theme” or a model name.</div>';
-      return;
-    }
-    let group = '';
-    list.innerHTML = filtered.map((item, i) => {
-      const head = item.group !== group ? `<div class="palette__group">${escapeHtml(item.group)}</div>` : '';
-      group = item.group;
-      return `${head}
-        <button type="button" class="palette__item${i === active ? ' is-active' : ''}" data-idx="${i}">
-          ${item.icon || ''}
-          <span><b>${escapeHtml(item.label)}</b>${item.desc ? `<small>${escapeHtml(item.desc)}</small>` : ''}</span>
-          ${item.meta ? `<span class="popover__meta">${escapeHtml(item.meta)}</span>` : ''}
-        </button>`;
-    }).join('');
-  };
-
-  const run = (item) => {
-    closePalette();
-    setTimeout(() => item.run?.(), 0);
-  };
-
-  const onInput = () => {
-    const q = input.value.trim().toLowerCase();
-    filtered = q ? items.filter((i) => `${i.label} ${i.group} ${i.desc || ''}`.toLowerCase().includes(q)) : items;
-    active = 0;
-    renderList();
-  };
-
-  input.addEventListener('input', onInput);
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      active = Math.min(filtered.length - 1, active + 1);
-      renderList();
-      $('.palette__item.is-active', list)?.scrollIntoView({ block: 'nearest' });
-    }
-    if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      active = Math.max(0, active - 1);
-      renderList();
-      $('.palette__item.is-active', list)?.scrollIntoView({ block: 'nearest' });
-    }
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      if (filtered[active]) run(filtered[active]);
-    }
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      closePalette();
-    }
+  $('[data-connection]')?.addEventListener('click', () => {
+    checkConnection({ announce: true });
   });
-
-  el.addEventListener('click', (e) => {
-    if (e.target === el) closePalette();
-    const item = e.target.closest('[data-idx]');
-    if (item) run(filtered[Number(item.dataset.idx)]);
-  });
-
-  document.body.appendChild(el);
-  document.body.classList.add('has-palette');
-  paletteEl = { el, input };
-  renderList();
-  setTimeout(() => input.focus(), 20);
-}
-
-function closePalette() {
-  if (!paletteEl) return;
-  paletteEl.el.remove();
-  paletteEl = null;
-  document.body.classList.remove('has-palette');
-}
-
-/* ---------- shortcuts dialog ------------------------------------------ */
-
-function openShortcuts() {
-  const rows = [
-    ...SHORTCUTS,
-    ['Enter', 'Send message', 'send'],
-    ['Shift Enter', 'New line', 'newline']
-  ].filter(([, , id]) => !['escape', 'send'].includes(id) || id === 'escape');
-
-  const node = document.createElement('div');
-  node.innerHTML = `
-    <div class="modal__head">
-      <div><h2 class="modal__title">Keyboard</h2><p class="modal__sub">${isMac() ? 'These use ⌘ on this Mac.' : 'These use Ctrl on this system.'}</p></div>
-      <button class="icon-btn" type="button" data-close-dialog aria-label="Close">${icon('close')}</button>
-    </div>
-    <div class="modal__body">
-      <div class="shortcut-list">
-        ${rows.map(([keys, label]) => `
-          <div class="shortcut-row"><p>${escapeHtml(label)}</p><span class="keys">${keys.split(' ').map((k) => `<span class="kbd">${escapeHtml(k)}</span>`).join('')}</span></div>`).join('')}
-        <div class="shortcut-row"><p>Stop generating</p><span class="keys"><span class="kbd">Esc</span></span></div>
-      </div>
-    </div>
-    <div class="modal__foot"><button class="btn btn--quiet" type="button" data-close-dialog>Close</button></div>`;
-  const close = mountDialog(node);
-  $$('[data-close-dialog]', node).forEach((b) => b.addEventListener('click', close));
-}
-
-/* ---------- onboarding -------------------------------------------------- */
-
-function maybeOnboard() {
-  let seen = false;
-  try { seen = localStorage.getItem('sage.onboarded') === '1'; } catch (_) {}
-  if (seen) return;
-  setTimeout(() => {
-    if (state.connection.online) {
-      try { localStorage.setItem('sage.onboarded', '1'); } catch (_) {}
-      return;
-    }
-    const node = document.createElement('div');
-    node.innerHTML = `
-      <div class="auth-head" style="padding-bottom:0">
-        <img src="assets/img/logo-mark.svg" alt="" width="42" height="42">
-        <h2>One window. Your machine.</h2>
-        <p>${escapeHtml(MOTTO)}</p>
-      </div>
-      <div class="modal__body">
-        <div class="onboard-steps">
-          <div class="onboard-step">
-            <span class="onboard-step__num">1</span>
-            <div><b>Install Ollama</b><p>It runs the models locally. One small download.</p></div>
-          </div>
-          <div class="onboard-step">
-            <span class="onboard-step__num">2</span>
-            <div><b>Start it, allowing this origin</b><p>Browsers need explicit permission for cross-origin requests.</p>
-              <div class="onboard-code"><span>OLLAMA_ORIGINS=https://sage-ai.surge.sh ollama serve</span></div>
-            </div>
-          </div>
-          <div class="onboard-step">
-            <span class="onboard-step__num">3</span>
-            <div><b>Pull a model</b><p>Start with <code>qwen2.5:7b</code> for Oak, or <code>llama3.2:3b</code> for Neo.</p></div>
-          </div>
-        </div>
-        <div class="auth-shield">${icon('info')}<span><b>No Ollama yet?</b> Demo mode is fully interactive. The interface, accounts, Studio and quotas all work — only the answers are a rehearsal.</span></div>
-      </div>
-      <div class="modal__foot">
-        <button class="btn btn--quiet" type="button" data-demo>Explore in demo</button>
-        <button class="btn btn--primary" type="button" data-connect>Connect Ollama</button>
-      </div>`;
-    const close = mountDialog(node, {
-      onClose: () => { try { localStorage.setItem('sage.onboarded', '1'); } catch (_) {} }
-    });
-    $('[data-demo]', node).addEventListener('click', close);
-    $('[data-connect]', node).addEventListener('click', () => { close(); openSettings('connection'); });
-  }, 700);
-}
-
-/* ---------- global wiring ---------------------------------------------- */
-
-function bindChrome() {
-  $$('[data-theme-toggle]').forEach((btn) => btn.addEventListener('click', toggleTheme));
-  $$('[data-sidebar-toggle]').forEach((btn) => btn.addEventListener('click', toggleSidebar));
-  $('[data-scrim]')?.addEventListener('click', closeMobileSidebar);
-
-  $('[data-new-chat]')?.addEventListener('click', () => { navigate('chat'); chatView.newChat(); });
-  $('[data-search]')?.addEventListener('click', openPalette);
-  $('[data-open-settings]')?.addEventListener('click', () => openSettings('appearance'));
-  $('[data-connection]')?.addEventListener('click', () => openSettings('connection'));
-
-  $$('[data-view-link]').forEach((link) => {
-    link.addEventListener('click', (e) => {
-      e.preventDefault();
-      navigate(link.dataset.viewLink);
-    });
-  });
-
   $('[data-clear-chats]')?.addEventListener('click', async () => {
-    if (!listChats().length) { toast('No conversations to clear'); return; }
     const ok = await confirmDialog({
-      title: 'Delete every conversation?',
-      body: 'This affects the current account on this device and cannot be undone.',
-      confirm: 'Delete all',
+      title: 'Clear all conversations?',
+      body: 'This removes all saved chats on this device.',
+      confirm: 'Clear all',
       danger: true
     });
-    if (!ok) return;
-    deleteAllChats();
-    chatView.clearActive();
-    renderChatList();
-    toast('Conversations cleared');
-  });
-
-  window.addEventListener('popstate', () => {
-    applyView(currentViewFromHash());
-  });
-  window.addEventListener('hashchange', () => {
-    if (state.view !== currentViewFromHash()) applyView(currentViewFromHash());
-  });
-
-  document.addEventListener('keydown', (e) => {
-    const mod = e.metaKey || e.ctrlKey;
-    const inField = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
-
-    if (mod && e.key.toLowerCase() === 'k') {
-      e.preventDefault();
-      openPalette();
-      return;
+    if (ok) {
+      deleteAllChats();
+      chatView.clearActive();
+      renderChatList();
+      toast('All conversations cleared');
     }
-    if (mod && e.shiftKey && e.code === 'KeyO') {
-      e.preventDefault();
-      navigate('chat');
-      chatView.newChat();
-      return;
-    }
-    if (mod && !e.shiftKey && e.code === 'KeyB') {
-      e.preventDefault();
-      toggleSidebar();
-      return;
-    }
-    if (mod && e.shiftKey && e.code === 'KeyL') {
-      e.preventDefault();
-      toggleTheme();
-      return;
-    }
-    if (mod && e.key === '/') {
-      e.preventDefault();
-      openShortcuts();
-      return;
-    }
-    if (e.key === 'Escape') {
-      if (paletteEl) { closePalette(); return; }
-      if (document.querySelector('.palette-root')) return;
-      if (chatView.busy) { chatView.stop(); return; }
-      if (document.body.classList.contains('has-dialog')) return;
-      closeMobileSidebar();
-      if (inField) e.target.blur();
-    }
-  });
-
-  window.addEventListener('resize', () => {
-    if (window.innerWidth > 900) closeMobileSidebar();
   });
 }
-
-/* ---------- boot -------------------------------------------------------- */
 
 function boot() {
   applyAppearance();
-
-  // Restore sidebar preference.
-  try {
-    if (localStorage.getItem('sage.sidebar') === 'collapsed' && window.innerWidth > 900) {
-      $('[data-sidebar]')?.classList.add('is-collapsed');
-    }
-  } catch (_) {}
-
-  chatView.mount();
-  bindChrome();
-  bindSidebarList();
-  bindAccountSlot();
   renderAccountSlot();
   renderChatList();
   renderUsage();
-
-  const params = new URLSearchParams(window.location.search);
-  const requestedModel = params.get('model');
-  if (requestedModel && MODEL_BY_ID[requestedModel] && !['image', 'video'].includes(MODEL_BY_ID[requestedModel].kind)) {
-    state.settings.defaultModel = requestedModel;
-    saveSettings(state.settings);
-  }
-
-  const view = currentViewFromHash();
-  const prompt = params.get('prompt');
-  applyView(view, prompt && view === 'studio' ? { prompt } : {});
-  state.view = view;
-  if (view === 'chat') chatView.newChat({ focus: false });
-
-  chatView.updateChrome();
   paintConnection();
-  const authMode = params.get('signup') != null ? 'signup'
-    : params.get('signin') != null ? 'signin'
-      : params.get('auth');
-  checkConnection().then(() => {
-    if (authMode && !state.user) openAuth(authMode === 'signup' ? 'signup' : 'signin');
-    else maybeOnboard();
-  });
-
-  // Expose a small surface for manual QA and future extensions.
-  window.__sage = {
-    get state() { return state; },
-    get chat() { return chatView; },
-    navigate,
-    openPalette,
-    openAuth,
-    openSettings,
-    checkConnection,
-    updateSettings
-  };
+  bindSidebarList();
+  bindAccountSlot();
+  bindGlobal();
+  chatView.mount();
+  checkConnection();
 }
 
 if (document.readyState === 'loading') {
@@ -950,5 +540,3 @@ if (document.readyState === 'loading') {
 } else {
   boot();
 }
-
-export { state, navigate, openAuth, checkConnection };

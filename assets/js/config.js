@@ -1,24 +1,24 @@
 /* ==========================================================================
-   SageAI — model catalog and product constants
+   SageAI — WebLLM model catalog and product constants
    ========================================================================== */
 
 export const VERSION = '1.0.0';
 export const APP_NAME = 'SageAI';
 export const MOTTO = 'All you need is a what if.';
 
-export const DEFAULT_ENDPOINT = 'http://localhost:11434';
+export const DEFAULT_WEBLLM_MODEL = 'Llama-3.2-1B-Instruct-q4f32_1-MLC';
 
 export const DEFAULT_SETTINGS = {
   theme: 'system',
   accent: 'sage',
   fontScale: 1,
   reduceMotion: false,
-  endpoint: DEFAULT_ENDPOINT,
-  apiKey: '',
+  webllmModel: DEFAULT_WEBLLM_MODEL,
+  modelOverrides: {},
   defaultModel: 'sage-oak-1',
   systemPrompt: '',
   temperature: 0.7,
-  numCtx: 8192,
+  maxTokens: 2048,
   demoFallback: true,
   streamSpeed: 'natural',
   sdEndpoint: '',
@@ -27,7 +27,7 @@ export const DEFAULT_SETTINGS = {
   showTips: true
 };
 
-/** Chat + code models. Candidates are ordered best-first. */
+/** Chat + code models mapped to WebLLM / MLC prebuilt model IDs. */
 export const MODELS = [
   {
     id: 'sage-neo-1a',
@@ -37,8 +37,13 @@ export const MODELS = [
     glyph: 'N',
     tagline: 'Everyday, instantly.',
     description: 'Warm, quick and unfussy. Drafting, explaining and the thousand small questions between tasks.',
-    candidates: ['llama3.2:3b', 'llama3.2:1b', 'llama3.1:8b'],
-    size: '3B · ~2 GB',
+    webllmModel: 'Llama-3.2-1B-Instruct-q4f32_1-MLC',
+    candidates: [
+      'Llama-3.2-1B-Instruct-q4f32_1-MLC',
+      'Qwen2.5-1.5B-Instruct-q4f32_1-MLC',
+      'Llama-3.2-3B-Instruct-q4f32_1-MLC'
+    ],
+    size: '1B · ~0.7 GB',
     speed: 5,
     depth: 2,
     unlimited: true,
@@ -53,8 +58,13 @@ export const MODELS = [
     glyph: 'O',
     tagline: 'The steady middle.',
     description: 'Balanced reasoning for real work: planning, comparing options and writing that needs a spine. The default for a reason.',
-    candidates: ['qwen2.5:7b', 'llama3.1:8b', 'mistral:7b'],
-    size: '7B · ~4.7 GB',
+    webllmModel: 'Llama-3.2-3B-Instruct-q4f32_1-MLC',
+    candidates: [
+      'Llama-3.2-3B-Instruct-q4f32_1-MLC',
+      'Qwen2.5-3B-Instruct-q4f32_1-MLC',
+      'Mistral-7B-Instruct-v0.3-q4f16_1-MLC'
+    ],
+    size: '3B · ~1.8 GB',
     speed: 4,
     depth: 3,
     unlimited: true,
@@ -69,8 +79,13 @@ export const MODELS = [
     glyph: 'S',
     tagline: 'Think it through.',
     description: 'Slower, taller, more patient. Reaches for the second and third order of a problem when the stakes are higher.',
-    candidates: ['qwen2.5:14b', 'qwen2.5:7b', 'llama3.1:8b'],
-    size: '14B · ~9 GB',
+    webllmModel: 'Qwen2.5-7B-Instruct-q4f16_1-MLC',
+    candidates: [
+      'Qwen2.5-7B-Instruct-q4f16_1-MLC',
+      'Llama-3.1-8B-Instruct-q4f16_1-MLC',
+      'Llama-3.2-3B-Instruct-q4f32_1-MLC'
+    ],
+    size: '7B · ~4.3 GB',
     speed: 2,
     depth: 5,
     unlimited: true,
@@ -85,8 +100,13 @@ export const MODELS = [
     glyph: '</>',
     tagline: 'Ship the thing.',
     description: 'Reads code, writes the patch, explains the failure. Tuned for generation, refactors, tests and honest review.',
-    candidates: ['qwen2.5-coder:7b', 'qwen2.5-coder:1.5b', 'codellama:7b', 'deepseek-coder-v2:16b'],
-    size: '7B · ~4.7 GB',
+    webllmModel: 'Qwen2.5-Coder-7B-Instruct-q4f16_1-MLC',
+    candidates: [
+      'Qwen2.5-Coder-7B-Instruct-q4f16_1-MLC',
+      'Qwen2.5-Coder-1.5B-Instruct-q4f32_1-MLC',
+      'Qwen2.5-3B-Instruct-q4f32_1-MLC'
+    ],
+    size: '7B · ~4.3 GB',
     speed: 4,
     depth: 4,
     unlimited: true,
@@ -101,8 +121,12 @@ export const MODELS = [
     glyph: 'V',
     tagline: 'Look closer.',
     description: 'Reads screenshots, whiteboards and photos. Attach an image in chat and ask what you are missing.',
-    candidates: ['llava:7b', 'llama3.2-vision:11b'],
-    size: '7B · ~4.7 GB',
+    webllmModel: 'Phi-3.5-vision-instruct-q4f16_1-MLC',
+    candidates: [
+      'Phi-3.5-vision-instruct-q4f16_1-MLC',
+      'Llama-3.2-3B-Instruct-q4f32_1-MLC'
+    ],
+    size: '4B · ~2.8 GB',
     speed: 3,
     depth: 3,
     unlimited: true,
@@ -118,8 +142,12 @@ export const MODELS = [
     glyph: 'D',
     tagline: 'Find the words.',
     description: 'Long-form writing with a voice: essays, letters, documentation and the difficult email you keep postponing.',
-    candidates: ['gemma2:9b', 'mistral:7b', 'qwen2.5:7b'],
-    size: '9B · ~5.5 GB',
+    webllmModel: 'gemma-2-2b-it-q4f16_1-MLC',
+    candidates: [
+      'gemma-2-2b-it-q4f16_1-MLC',
+      'Llama-3.2-3B-Instruct-q4f32_1-MLC'
+    ],
+    size: '2B · ~1.5 GB',
     speed: 3,
     depth: 3,
     unlimited: true,
@@ -133,9 +161,13 @@ export const MODELS = [
     kind: 'general',
     glyph: 'Z',
     tagline: 'Barely there.',
-    description: 'A tiny model for old laptops and quick lookups. Small enough to leave running all day.',
-    candidates: ['gemma2:2b', 'llama3.2:1b', 'qwen2.5:1.5b'],
-    size: '2B · ~1.6 GB',
+    description: 'A tiny model for fast load times and quick lookups in the browser.',
+    webllmModel: 'Qwen2.5-1.5B-Instruct-q4f32_1-MLC',
+    candidates: [
+      'Qwen2.5-1.5B-Instruct-q4f32_1-MLC',
+      'SmolLM2-1.7B-Instruct-q4f16_1-MLC'
+    ],
+    size: '1.5B · ~1.0 GB',
     speed: 5,
     depth: 1,
     unlimited: true,
@@ -149,9 +181,13 @@ export const MODELS = [
     kind: 'general',
     glyph: 'Δ',
     tagline: 'Show the work.',
-    description: 'A reasoning model that exposes its chain of thought before the answer. For puzzles, proofs and stubborn bugs.',
-    candidates: ['deepseek-r1:8b', 'deepseek-r1:1.5b', 'qwen2.5:7b'],
-    size: '8B · ~5 GB',
+    description: 'A reasoning model for puzzles, proofs and stubborn bugs.',
+    webllmModel: 'DeepSeek-R1-Distill-Qwen-7B-q4f16_1-MLC',
+    candidates: [
+      'DeepSeek-R1-Distill-Qwen-7B-q4f16_1-MLC',
+      'Qwen2.5-3B-Instruct-q4f32_1-MLC'
+    ],
+    size: '7B · ~4.3 GB',
     speed: 2,
     depth: 5,
     unlimited: true,
@@ -160,7 +196,7 @@ export const MODELS = [
   }
 ];
 
-/** Generation models are not Ollama models; they render locally in the browser. */
+/** Generation models render locally in the browser rather than via WebLLM text chat. */
 export const GENERATORS = [
   {
     id: 'sage-seed-1',

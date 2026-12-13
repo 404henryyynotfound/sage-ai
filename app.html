@@ -1,34 +1,26 @@
-
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="light" data-accent="sage">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#f5f7f4">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f7f4">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0d100e">
   <meta name="description" content="SageAI — Your private, browser-powered AI workspace.">
 
   <title>SageAI — Your AI Workspace</title>
 
+  <link rel="icon" href="assets/img/logo-mark.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+
   <!-- Application styles -->
-  <link rel="stylesheet" href="assets/css/style.css">
-
-  <!-- WebLLM browser inference -->
-  <script type="module">
-    import * as webllm from
-      "https://esm.run/@mlc-ai/web-llm";
-
-    window.WebLLM = webllm;
-
-    window.dispatchEvent(
-      new Event("webllm-ready")
-    );
-  </script>
+  <link rel="stylesheet" href="assets/css/base.css">
+  <link rel="stylesheet" href="assets/css/app.css">
 </head>
 
 <body>
 
   <!-- Application root -->
-  <div id="app">
+  <div id="app" class="app-shell">
 
     <!-- Sidebar -->
     <aside class="sidebar" data-sidebar>
@@ -38,8 +30,8 @@
           <img
             src="assets/img/logo-mark.svg"
             alt="SageAI"
-            width="38"
-            height="38"
+            width="36"
+            height="36"
           >
           <span>SageAI</span>
         </a>
@@ -53,22 +45,22 @@
         + New conversation
       </button>
 
-      <nav class="sidebar__nav">
-        <a href="#chat" data-view-link="chat">
+      <nav class="sidebar__nav" aria-label="Workspace views">
+        <button type="button" class="nav-item is-active" data-nav="chat">
           Chat
-        </a>
+        </button>
 
-        <a href="#studio" data-view-link="studio">
+        <button type="button" class="nav-item" data-nav="studio">
           Studio
-        </a>
+        </button>
 
-        <a href="#models" data-view-link="models">
+        <button type="button" class="nav-item" data-nav="models">
           Models
-        </a>
+        </button>
 
-        <a href="#settings" data-view-link="settings">
+        <button type="button" class="nav-item" data-nav="settings">
           Settings
-        </a>
+        </button>
       </nav>
 
       <div class="sidebar__section">
@@ -84,25 +76,22 @@
           </button>
         </div>
 
-        <div data-chat-list></div>
+        <div class="chat-list" data-chat-list></div>
       </div>
 
       <div class="sidebar__bottom">
+        <div class="usage-mini" data-usage-mini></div>
 
-        <div data-usage-mini></div>
-
-        <button
-          type="button"
+        <div
           data-account
           class="account-slot"
-        ></button>
-
+        ></div>
       </div>
 
     </aside>
 
     <!-- Mobile overlay -->
-    <div data-scrim hidden></div>
+    <div class="scrim" data-scrim hidden></div>
 
     <!-- Main application -->
     <main class="app-main">
@@ -111,6 +100,7 @@
       <header class="topbar">
 
         <button
+          class="icon-btn"
           type="button"
           data-sidebar-toggle
           aria-label="Toggle sidebar"
@@ -121,20 +111,32 @@
         <div class="topbar__breadcrumb">
           <span>SageAI</span>
           <span>/</span>
-          <span data-crumb-view>Chat</span>
+          <span data-crumb-chat>New conversation</span>
         </div>
 
         <div class="topbar__actions">
 
           <button
+            class="pill-btn"
             type="button"
-            data-search
-            aria-label="Search"
+            data-model-picker
+            aria-label="Select model"
           >
-            Search
+            <span data-model-name>Oak 1</span>
           </button>
 
           <button
+            class="icon-btn"
+            type="button"
+            data-persona
+            aria-label="Conversation persona"
+            title="Persona"
+          >
+            <span data-persona-note></span>
+          </button>
+
+          <button
+            class="icon-btn"
             type="button"
             data-theme-toggle
             aria-label="Switch theme"
@@ -143,48 +145,60 @@
           </button>
 
           <button
+            class="connection-pill"
             type="button"
             data-connection
           >
-            <span data-connection-dot class="dot"></span>
-            <span data-connection-label>Loading WebLLM</span>
+            <span data-connection-dot class="dot dot--pulse"></span>
+            <span data-connection-label>Checking…</span>
           </button>
 
         </div>
       </header>
 
       <!-- Chat view -->
-      <section data-view="chat">
+      <section class="view-pane" data-view="chat">
 
         <div class="chat-shell">
 
-          <div class="chat-header">
-            <h1>Chat</h1>
-            <p>Your private AI workspace.</p>
+          <div class="chat-status-bar">
+            <span data-mode-hint>Checking WebGPU…</span>
+            <span data-quota-hint></span>
           </div>
 
-          <div data-mode-hint>
-            Initializing browser AI...
+          <div class="chat-scroll" data-chat-scroll>
+            <div class="chat-empty" data-chat-empty></div>
+            <div class="messages" data-messages></div>
+            <div data-chat-anchor></div>
           </div>
 
-          <div data-quota-hint></div>
+          <div class="composer" data-composer>
 
-          <div id="chat-messages" data-messages></div>
-
-          <div class="chat-composer">
+            <div class="composer__attachments" data-attachments></div>
 
             <textarea
-              data-chat-input
-              placeholder="Ask SageAI anything..."
-              rows="2"
+              class="composer__input"
+              data-composer-input
+              placeholder="Ask SageAI anything…"
+              rows="1"
             ></textarea>
 
-            <button
-              type="button"
-              data-send-message
-            >
-              Send
-            </button>
+            <div class="composer__toolbar">
+              <div class="composer__left">
+                <input type="file" accept="image/*" multiple hidden data-file-input>
+                <button class="icon-btn icon-btn--sm" type="button" data-attach aria-label="Attach image" title="Attach image">+</button>
+                <span class="token-hint" data-token-hint></span>
+              </div>
+
+              <button
+                class="btn btn--primary"
+                type="button"
+                data-send
+                aria-label="Send message"
+              >
+                Send
+              </button>
+            </div>
 
           </div>
 
@@ -193,17 +207,17 @@
       </section>
 
       <!-- Studio view -->
-      <section data-view="studio" hidden>
+      <section class="view-pane" data-view="studio" hidden>
         <div id="studio-root" data-studio-root></div>
       </section>
 
       <!-- Models view -->
-      <section data-view="models" hidden>
+      <section class="view-pane" data-view="models" hidden>
         <div id="models-root" data-models-root></div>
       </section>
 
       <!-- Settings view -->
-      <section data-view="settings" hidden>
+      <section class="view-pane" data-view="settings" hidden>
         <div id="settings-root" data-settings-root></div>
       </section>
 

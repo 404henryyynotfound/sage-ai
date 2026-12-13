@@ -34,6 +34,16 @@
           >
           <span class="brand__name">SageAI</span>
         </a>
+
+        <button
+          class="icon-btn sidebar__collapse"
+          type="button"
+          data-sidebar-collapse
+          aria-label="Collapse sidebar"
+          title="Collapse sidebar"
+        >
+          ◧
+        </button>
       </div>
 
       <button
@@ -41,8 +51,17 @@
         type="button"
         data-new-chat
       >
-        <span>+ New conversation</span>
+        <span>New conversation</span>
         <span class="new-chat__key">⌘⇧O</span>
+      </button>
+
+      <button
+        class="search-btn"
+        type="button"
+        data-search
+      >
+        <span>Search &amp; commands</span>
+        <span class="search-btn__key">⌘K</span>
       </button>
 
       <nav class="side-nav" aria-label="Workspace views">
@@ -52,6 +71,7 @@
 
         <button type="button" class="side-nav__item" data-nav="studio">
           <span>Studio</span>
+          <span class="side-nav__tag">Seed</span>
         </button>
 
         <button type="button" class="side-nav__item" data-nav="models">
@@ -132,8 +152,10 @@
             type="button"
             data-theme-toggle
             aria-label="Switch theme"
+            title="Switch theme"
           >
-            ◐
+            <span class="theme-toggle__sun">☀</span>
+            <span class="theme-toggle__moon">☾</span>
           </button>
 
           <button
@@ -161,6 +183,15 @@
               <div class="chat__anchor" data-chat-anchor></div>
             </div>
 
+            <button
+              class="jump-btn"
+              type="button"
+              data-jump-bottom
+              aria-label="Jump to latest message"
+            >
+              ↓ Latest
+            </button>
+
             <div class="composer-dock">
               <div class="composer" data-composer>
 
@@ -176,7 +207,15 @@
                 <div class="composer__bar">
                   <div class="composer__tools">
                     <input type="file" accept="image/*" multiple hidden data-file-input>
-                    <button class="icon-btn icon-btn--sm" type="button" data-attach aria-label="Attach image" title="Attach image">+</button>
+                    <button
+                      class="icon-btn icon-btn--sm"
+                      type="button"
+                      data-attach
+                      aria-label="Attach image"
+                      title="Attach image"
+                    >
+                      +
+                    </button>
 
                     <button
                       class="model-pill"
